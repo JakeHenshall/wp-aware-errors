@@ -3,7 +3,7 @@ Contributors: hensh
 Tags: debug, errors, developer, stack trace, woocommerce
 Requires at least: 6.2
 Requires PHP: 8.2
-Stable tag: 0.3.3
+Stable tag: 0.3.4
 License: GPLv2 or later
 
 WordPress-aware exception debugging with hook arguments, component ownership, dependency intelligence, WooCommerce context, REST/AJAX identification and local error history.
@@ -21,6 +21,10 @@ The same package can be activated as a normal plugin or required from inside a t
 3. Optionally enable `SAVEQUERIES` while developing.
 
 == Changelog ==
+
+= 0.3.4 =
+* Bundled dependencies (Spatie Ignition and the parts of Laravel, Symfony and Carbon it uses) are now scoped under the plugin's own namespace, so they cannot clash with different versions bundled by other plugins.
+* Release zips no longer contain the unscoped vendor/ directory.
 
 = 0.3.3 =
 * Security: JSONP responses are always generic. Any site can read a JSONP response cross-origin, so error details never travel over it, even to authorised administrators.
