@@ -3,7 +3,7 @@ Contributors: hensh
 Tags: debug, errors, developer, stack trace, woocommerce
 Requires at least: 6.2
 Requires PHP: 8.2
-Stable tag: 0.3.2
+Stable tag: 0.3.3
 License: GPLv2 or later
 
 WordPress-aware exception debugging with hook arguments, component ownership, dependency intelligence, WooCommerce context, REST/AJAX identification and local error history.
@@ -21,6 +21,14 @@ The same package can be activated as a normal plugin or required from inside a t
 3. Optionally enable `SAVEQUERIES` while developing.
 
 == Changelog ==
+
+= 0.3.3 =
+* Security: JSONP responses are always generic. Any site can read a JSONP response cross-origin, so error details never travel over it, even to authorised administrators.
+* Fixed admin preview thumbnails rendering Ignition's plain-text fallback instead of the error page.
+* Fixed captured hook arguments being shifted by one (WordPress passes the hook name to 'all' callbacks).
+* Performance: the hook recorder uses a fixed-size ring buffer and defers secret redaction until snapshots are read.
+* Performance: the legacy-history migration and notice no longer query the database on every admin request.
+* Accessibility: new-tab links are announced to screen readers, preview frames are inert, and the drop-in's generic page supports right-to-left languages.
 
 = 0.3.2 =
 * Security: central access policy for detailed error pages; administrators only by default, with explicit local anonymous opt-in.
