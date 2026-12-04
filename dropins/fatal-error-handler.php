@@ -106,8 +106,9 @@ final class WP_Aware_Errors_Fatal_Handler extends WP_Fatal_Error_Handler
         if ($language === '') {
             $language = 'en';
         }
+        $direction = function_exists('is_rtl') && is_rtl() ? ' dir="rtl"' : '';
 
-        echo '<!doctype html><html lang="' . $e($language) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Something went wrong</title>';
+        echo '<!doctype html><html lang="' . $e($language) . '"' . $direction . '><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Something went wrong</title>';
         echo '<style>:root{color-scheme:dark}html,body{margin:0;min-height:100%;background:#0b0d10;color:#eef2f7;font:15px/1.55 system-ui,sans-serif}main{min-height:100vh;display:grid;place-items:center;padding:32px 20px}.card{width:min(620px,100%);padding:32px;border:1px solid #252b33;border-radius:14px;background:#11151a}.k{color:#ff5a36;text-transform:uppercase;letter-spacing:.14em;font-size:11px;font-weight:800}h1{font-size:clamp(24px,5vw,34px);line-height:1.15;margin:8px 0 12px}p{margin:0 0 20px;color:#c8d0da}code{display:inline-block;padding:6px 9px;border:1px solid #303842;border-radius:7px;background:#171c22;color:#fff;font:13px ui-monospace,monospace}</style></head><body><main><div class="card"><div class="k">WP Aware Errors</div><h1>Something went wrong</h1><p>The website encountered an unexpected error.</p><p>Reference: <code>' . $e($reference) . '</code></p></div></main></body></html>';
     }
 

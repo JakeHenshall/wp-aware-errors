@@ -30,6 +30,8 @@ final class State
             'captureArgs' => true,
             'stopped' => false,
             'operations' => 0,
+            'cursor' => 0,
+            'argumentsConfigured' => null,
         ]);
     }
 

@@ -86,6 +86,24 @@ final class ErrorResponseTest extends TestCase
         self::assertStringNotContainsString('alert(1)', $invalid['body']);
     }
 
+    public function testJsonpNeverCarriesDetailsEvenForAuthorisedAdmins(): void
+    {
+        $error = ExceptionData::fromThrowable(new RuntimeException('internal-secret-detail'));
+
+        $_GET['_jsonp'] = 'attackerCallback';
+        $response = ErrorResponse::build(RequestKind::JSONP, true, $error, [
+            'likely_source' => ['label' => 'Plugin: shop'],
+            'request' => ['method' => 'GET', 'uri' => '/private-path'],
+        ], 'WAE-1234567890ABCDEF');
+
+        self::assertStringStartsWith('attackerCallback(', $response['body']);
+        self::assertStringNotContainsString('internal-secret-detail', $response['body']);
+        self::assertStringNotContainsString('RuntimeException', $response['body']);
+        self::assertStringNotContainsString('private-path', $response['body']);
+        self::assertStringNotContainsString('Plugin: shop', $response['body']);
+        self::assertStringContainsString('WAE-1234567890ABCDEF', $response['body']);
+    }
+
     public function testGenericCliIsTerminalFriendly(): void
     {
         $response = ErrorResponse::generic(RequestKind::CLI, 'WAE-1234567890ABCDEF');

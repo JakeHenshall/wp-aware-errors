@@ -36,6 +36,31 @@ final class HookRecorderTest extends TestCase
         self::assertSame('value-59', HookRecorder::recentDetailed(1)[0]['args']['arg0']);
     }
 
+    public function testRingBufferKeepsChronologicalOrderAfterWrapping(): void
+    {
+        $GLOBALS['wp_test_current_filter'] = 'init';
+
+        for ($i = 0; $i < 137; $i++) {
+            HookRecorder::record('value-' . $i);
+        }
+
+        $recent = HookRecorder::recentDetailed(50);
+        self::assertCount(50, $recent);
+        self::assertSame('value-87', $recent[0]['args']['arg0']);
+        self::assertSame('value-136', $recent[49]['args']['arg0']);
+    }
+
+    public function testDropsTheHookNameWordPressPassesToAllCallbacks(): void
+    {
+        // apply_filters('the_title', 'Hello', 42) calls 'all' callbacks with
+        // ('the_title', 'Hello', 42) while current_filter() is 'the_title'.
+        $GLOBALS['wp_test_current_filter'] = 'the_title';
+        HookRecorder::record('the_title', 'Hello', 42);
+
+        $args = HookRecorder::recentDetailed(1)[0]['args'];
+        self::assertSame(['arg0' => 'Hello', 'arg1' => 42], $args);
+    }
+
     public function testSkipsArgumentsForFatHooks(): void
     {
         $GLOBALS['wp_test_current_filter'] = 'alloptions';

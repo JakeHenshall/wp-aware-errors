@@ -26,7 +26,10 @@ final class ErrorResponse
 
         return match ($kind) {
             RequestKind::JSON => self::jsonResponse($detailed, $error, $context, $reference),
-            RequestKind::JSONP => self::jsonpResponse($detailed, $error, $context, $reference),
+            // JSONP is a cross-origin read primitive: any site can load the URL in
+            // a <script> tag with the visitor's cookies and read the payload.
+            // Details never travel over it, even to an authorised administrator.
+            RequestKind::JSONP => self::jsonpGeneric($reference),
             RequestKind::XML => self::xmlResponse($detailed, $error, $reference),
             RequestKind::XMLRPC => self::xmlRpcResponse($detailed, $error, $reference),
             RequestKind::CLI => self::cliResponse($detailed, $error, $context, $reference),
@@ -110,37 +113,6 @@ final class ErrorResponse
             'status' => 500,
             'headers' => ['Content-Type' => 'application/json; charset=UTF-8'],
             'body' => $json === false ? '{"error":{"message":"Something went wrong."}}' : $json,
-        ];
-    }
-
-    /** @return array{status:int,headers:array<string,string>,body:string} */
-    private static function jsonpResponse(bool $detailed, ExceptionData $error, ?array $context, string $reference): array
-    {
-        $callback = self::jsonpCallback();
-        if ($callback === null) {
-            // Invalid or disabled callbacks are never reflected. Return plain JSON.
-            $payload = $detailed ? self::detailedPayload($error, $context, $reference) : self::genericPayload($reference);
-            $json = json_encode($payload, self::JSON_FLAGS);
-            return [
-                'status' => 400,
-                'headers' => ['Content-Type' => 'application/json; charset=UTF-8'],
-                'body' => $json === false ? '{"error":{"message":"Something went wrong."}}' : $json,
-            ];
-        }
-
-        $payload = $detailed ? self::detailedPayload($error, $context, $reference) : self::genericPayload($reference);
-        $json = json_encode($payload, self::JSON_FLAGS);
-        if ($json === false) {
-            $json = '{"error":{"message":"Something went wrong."}}';
-        }
-
-        return [
-            'status' => 500,
-            'headers' => [
-                'Content-Type' => 'application/javascript; charset=UTF-8',
-                'X-Content-Type-Options' => 'nosniff',
-            ],
-            'body' => $callback . '(' . $json . ');',
         ];
     }
 

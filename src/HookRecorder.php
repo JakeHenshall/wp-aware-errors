@@ -15,6 +15,9 @@ final class HookRecorder
     private static bool $captureArgs = true;
     private static bool $stopped = false;
     private static int $operations = 0;
+    /** Total hooks written; the next ring-buffer slot is $cursor % $limit. */
+    private static int $cursor = 0;
+    private static ?bool $argumentsConfigured = null;
 
     /** Hooks whose payloads are routinely huge (options trees, query results, REST bodies). */
     private const FAT_HOOKS = [
@@ -59,15 +62,16 @@ final class HookRecorder
         self::$recording = true;
         try {
             $name = function_exists('current_filter') ? (string) current_filter() : '';
-            $hookArgs = $args;
             if ($name === '' || $name === 'all') {
                 // Some WordPress paths report the aggregate hook instead of the real one.
                 $name = is_string($first) ? $first : '';
-                $hookArgs = array_slice($args, 1);
             }
             if ($name === '') {
                 return $first;
             }
+            // WordPress passes the hook name itself as the first argument to 'all'
+            // callbacks; drop it so arg0 is the hook's real first argument.
+            $hookArgs = $first === $name ? array_slice($args, 1) : $args;
 
             // Checking ini_get()/memory_get_usage() on every hook is measurable overhead
             // on hook-heavy requests, so sample the pressure every 25 hooks.
@@ -88,9 +92,9 @@ final class HookRecorder
                 'args' => [],
             ];
 
-            $captureEnabled = ! defined('WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS')
-                || filter_var(WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS, FILTER_VALIDATE_BOOLEAN);
-            $wantArgs = self::$captureArgs && $captureEnabled && ! isset(self::FAT_HOOKS[$name]);
+            self::$argumentsConfigured ??= ! defined('WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS')
+                || Gate::toBool(WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS);
+            $wantArgs = self::$captureArgs && self::$argumentsConfigured && ! isset(self::FAT_HOOKS[$name]);
 
             if ($wantArgs) {
                 foreach (array_slice($hookArgs, 0, 4) as $i => $arg) {
@@ -101,11 +105,10 @@ final class HookRecorder
                 }
             }
 
-            self::$history[] = $item;
-            $overflow = count(self::$history) - self::$limit;
-            if ($overflow > 0) {
-                self::$history = array_slice(self::$history, $overflow);
-            }
+            // Fixed-size ring buffer: overwriting one slot is O(1), unlike
+            // re-slicing the whole history on every one of thousands of hooks.
+            self::$history[self::$cursor % self::$limit] = $item;
+            self::$cursor++;
         } catch (Throwable) {
         } finally {
             self::$recording = false;
@@ -117,14 +120,39 @@ final class HookRecorder
     /** @return list<string> */
     public static function recentNames(int $limit = 12): array
     {
-        $names = array_map(static fn(array $item): string => (string) $item['name'], self::$history);
+        $names = array_map(static fn(array $item): string => (string) $item['name'], self::ordered());
         return array_values(array_slice($names, -$limit));
     }
 
     /** @return list<array<string,mixed>> */
     public static function recentDetailed(int $limit = 8): array
     {
-        return array_values(array_slice(self::$history, -$limit));
+        $items = array_values(array_slice(self::ordered(), -$limit));
+        foreach ($items as &$item) {
+            foreach ((array) ($item['args'] ?? []) as $key => $arg) {
+                if (is_string($arg) && $key !== '…') {
+                    // Redaction is deferred until the snapshot is actually read,
+                    // so the hot recording path never runs the secret regexes.
+                    $arg = Sanitizer::text($arg);
+                    $item['args'][$key] = strlen($arg) > 120 ? substr($arg, 0, 120) . '…' : $arg;
+                }
+            }
+        }
+        unset($item);
+
+        return $items;
+    }
+
+    /** @return list<array<string,mixed>> Oldest first. */
+    private static function ordered(): array
+    {
+        if (self::$cursor <= self::$limit) {
+            return array_values(self::$history);
+        }
+
+        $start = self::$cursor % self::$limit;
+
+        return array_merge(array_slice(self::$history, $start), array_slice(self::$history, 0, $start));
     }
 
     /** @return list<string> */
@@ -140,11 +168,9 @@ final class HookRecorder
             return $value;
         }
         if (is_string($value)) {
-            if (strlen($value) > 400) {
-                $value = substr($value, 0, 400);
-            }
-            $value = Sanitizer::text($value);
-            return strlen($value) > 120 ? substr($value, 0, 120) . '…' : $value;
+            // Keep enough context for redaction patterns to match; recentDetailed()
+            // redacts and clips to the display length.
+            return strlen($value) > 400 ? substr($value, 0, 400) : $value;
         }
         if (is_array($value)) {
             $keys = [];

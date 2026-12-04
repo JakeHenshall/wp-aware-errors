@@ -6,11 +6,21 @@ namespace Hensh\WpAwareErrors;
 
 final class Admin
 {
+    /** Core admin screens (besides the plugin's own) that show the legacy-history notice. */
+    private const NOTICE_SCREENS = ['index', 'plugins'];
+
     public static function register(): void
     {
         if (! function_exists('add_action')) return;
         add_action('admin_menu', [self::class, 'menu']);
-        add_action('admin_init', [ErrorHistory::class, 'migrateLegacy']);
+        // The legacy migration and its notice each read a non-autoloaded option.
+        // Only do that on the screens where the notice is shown, not on every
+        // admin request. ErrorHistory::store() also migrates before writing.
+        foreach (self::NOTICE_SCREENS as $screen) {
+            add_action('load-' . $screen . '.php', [ErrorHistory::class, 'migrateLegacy']);
+        }
+        add_action('load-tools_page_wp-aware-errors', [ErrorHistory::class, 'migrateLegacy']);
+        add_action('load-tools_page_wp-aware-errors-settings', [ErrorHistory::class, 'migrateLegacy']);
         add_action('admin_notices', [self::class, 'legacyNotice']);
         add_action('load-tools_page_wp-aware-errors', [self::class, 'maybeRenderPreview']);
         add_action('admin_post_wp_aware_errors_clear_history', [self::class, 'clearHistory']);
@@ -81,7 +91,7 @@ final class Admin
 
     public static function legacyNotice(): void
     {
-        if (! current_user_can('manage_options') || ! ErrorHistory::hasLegacyNotice()) {
+        if (! current_user_can('manage_options') || ! self::isNoticeScreen() || ! ErrorHistory::hasLegacyNotice()) {
             return;
         }
 
@@ -98,6 +108,17 @@ final class Admin
         echo '<div class="notice notice-warning"><p><strong>WP Aware Errors:</strong> '
             . 'Existing error history was created before the latest redaction rules. ' . esc_html($detail)
             . '</p><p><a class="button" href="' . esc_url($url) . '">Clear Legacy Error History</a></p></div>';
+    }
+
+    private static function isNoticeScreen(): bool
+    {
+        if (! function_exists('get_current_screen')) {
+            return false;
+        }
+        $screen = get_current_screen();
+        $id = is_object($screen) ? (string) ($screen->id ?? '') : '';
+
+        return in_array($id, ['dashboard', 'plugins', 'plugins-network', 'tools_page_wp-aware-errors', 'tools_page_wp-aware-errors-settings'], true);
     }
 
     public static function maybeRenderPreview(): void
@@ -209,9 +230,9 @@ final class Admin
             ], admin_url('tools.php?page=wp-aware-errors'));
             $frame = add_query_arg('frame', '1', $url);
             echo '<article class="wp-aware-preview">';
-            echo '<div class="wp-aware-preview-shot' . (Settings::theme() === 'light' ? ' is-light' : '') . '" aria-hidden="true"><iframe src="' . esc_url($frame) . '" loading="lazy" tabindex="-1" title="' . esc_attr('Preview: ' . $item['title']) . '" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>';
+            echo '<div class="wp-aware-preview-shot' . (Settings::theme() === 'light' ? ' is-light' : '') . '" aria-hidden="true" inert><iframe src="' . esc_url($frame) . '" loading="lazy" tabindex="-1" title="' . esc_attr('Preview: ' . $item['title']) . '" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe></div>';
             echo '<div class="wp-aware-preview-body"><p class="wp-aware-preview-kicker">' . esc_html($item['kicker']) . '</p><h3>' . esc_html($item['title']) . '</h3><p>' . esc_html($item['summary']) . '</p><span class="wp-aware-preview-go">Open preview</span></div>';
-            echo '<a class="wp-aware-preview-link" target="_blank" rel="noopener noreferrer" href="' . esc_url($url) . '"><span class="screen-reader-text">Open preview: ' . esc_html($item['title']) . '</span></a>';
+            echo '<a class="wp-aware-preview-link" target="_blank" rel="noopener noreferrer" href="' . esc_url($url) . '"><span class="screen-reader-text">Open preview: ' . esc_html($item['title']) . ' (opens in a new tab)</span></a>';
             echo '</article>';
         }
         echo '</div>';
@@ -252,7 +273,7 @@ final class Admin
         }
         echo '</fieldset>';
         echo '<p><button class="button button-primary">Save appearance</button> ';
-        echo '<a class="button" target="_blank" rel="noopener noreferrer" href="' . esc_url($preview) . '">Preview white screen</a></p>';
+        echo '<a class="button" target="_blank" rel="noopener noreferrer" href="' . esc_url($preview) . '">Preview white screen<span class="screen-reader-text"> (opens in a new tab)</span></a></p>';
         echo '<p class="description">The preview uses the saved choice. Save first, then open it.</p>';
         echo '</form></div>';
     }

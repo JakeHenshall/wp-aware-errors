@@ -159,13 +159,13 @@ Ignition is given a sanitised report rather than the raw throwable: frame argume
 - REST/AJAX get sanitised JSON.
 - XML-RPC gets a valid XML-RPC fault with HTTP 200.
 - XML/feed requests get a minimal XML error.
-- JSONP is supported only with a validated WordPress callback; invalid callbacks receive plain JSON with HTTP 400.
+- JSONP is supported only with a validated WordPress callback; invalid callbacks receive plain JSON with HTTP 400. JSONP responses are always generic, even for authorised administrators, because any site can read them cross-origin.
 - WP-CLI gets a terminal-friendly message.
 - Unknown request types receive the generic HTML fallback.
 
 ### Legacy history migration
 
-Existing `wp_aware_errors_history_v1` records are migrated once, sanitised, and marked with a schema version. Unreadable records are quarantined from display; their raw unreadable data is discarded for security and only non-sensitive count/time metadata remains. Administrators see a warning with a **Clear Legacy Error History** action; only the plugin's own options are affected.
+Existing `wp_aware_errors_history_v1` records are migrated once, sanitised, and marked with a schema version. Unreadable records are quarantined from display; their raw unreadable data is discarded for security and only non-sensitive count/time metadata remains. Administrators see a warning (on the Dashboard, Plugins screen and the plugin's own pages) with a **Clear Legacy Error History** action; only the plugin's own options are affected.
 
 Fatal errors that happen before the main plugin can load are recorded by the optional drop-in as opaque early-fatal references (reference and timestamp only). They appear on **Tools → WP Aware Errors** and correlate with the server error log; **Clear history** removes them.
 
