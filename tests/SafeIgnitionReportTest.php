@@ -7,10 +7,10 @@ namespace Hensh\WpAwareErrors\Tests;
 use Hensh\WpAwareErrors\Support\SafeIgnitionReport;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Spatie\Ignition\Config\IgnitionConfig;
-use Spatie\Ignition\ErrorPage\ErrorPageViewModel;
-use Spatie\Ignition\ErrorPage\Renderer;
-use Spatie\Ignition\Ignition;
+use Hensh\WpAwareErrors\Vendor\Spatie\Ignition\Config\IgnitionConfig;
+use Hensh\WpAwareErrors\Vendor\Spatie\Ignition\ErrorPage\ErrorPageViewModel;
+use Hensh\WpAwareErrors\Vendor\Spatie\Ignition\ErrorPage\Renderer;
+use Hensh\WpAwareErrors\Vendor\Spatie\Ignition\Ignition;
 
 final class SafeIgnitionReportTest extends TestCase
 {

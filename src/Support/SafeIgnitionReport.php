@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Hensh\WpAwareErrors\Support;
 
 use Hensh\WpAwareErrors\Sanitizer;
-use Spatie\Backtrace\Backtrace;
-use Spatie\Backtrace\Frame;
-use Spatie\FlareClient\Context\ContextProvider;
-use Spatie\FlareClient\Report;
+use Hensh\WpAwareErrors\Vendor\Spatie\Backtrace\Backtrace;
+use Hensh\WpAwareErrors\Vendor\Spatie\Backtrace\Frame;
+use Hensh\WpAwareErrors\Vendor\Spatie\FlareClient\Context\ContextProvider;
+use Hensh\WpAwareErrors\Vendor\Spatie\FlareClient\Report;
 use Throwable;
 
 /**

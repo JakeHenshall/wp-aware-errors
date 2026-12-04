@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+$prefixed = dirname(__DIR__) . '/vendor-prefixed/autoload.php';
+if (! is_readable($prefixed)) {
+    fwrite(STDERR, "vendor-prefixed/ is missing. Run `composer install` (or `composer prefix-vendor`) first.\n");
+    exit(1);
+}
+require $prefixed;
+
 if (! defined('ABSPATH')) {
     $testRoot = rtrim(sys_get_temp_dir(), '/\\') . '/wp-aware-errors-tests';
     if (! is_dir($testRoot)) {

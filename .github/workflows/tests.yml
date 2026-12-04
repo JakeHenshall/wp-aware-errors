@@ -109,3 +109,28 @@ jobs:
           wp plugin activate wp-aware-errors --path="$WP_CORE_DIR"
       - name: Run HTTP smoke tests
         run: bash tests/http/run.sh "$RUNNER_TEMP/wordpress-http"
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer
+          coverage: none
+      - name: Build plugin zip
+        run: composer build
+      - name: Verify the zip ships only scoped dependencies
+        run: |
+          zip_path="$(ls dist/wp-aware-errors-*.zip)"
+          listing="$(unzip -l "$zip_path")"
+          echo "$listing" | grep -q 'wp-aware-errors/vendor-prefixed/autoload.php'
+          if echo "$listing" | grep -qE 'wp-aware-errors/(vendor|tests|bin)/'; then
+            echo "Zip contains development-only directories." >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wp-aware-errors-zip
+          path: dist/*.zip

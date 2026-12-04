@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hensh\WpAwareErrors;
 
 use Hensh\WpAwareErrors\Support\SafeIgnitionReport;
-use Spatie\ErrorSolutions\SolutionProviderRepository;
-use Spatie\Ignition\Ignition;
+use Hensh\WpAwareErrors\Vendor\Spatie\ErrorSolutions\SolutionProviderRepository;
+use Hensh\WpAwareErrors\Vendor\Spatie\Ignition\Ignition;
 use Throwable;
 
 /**

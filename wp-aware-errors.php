@@ -31,7 +31,10 @@ if (class_exists('Hensh\\WpAwareErrors\\Bootstrap', false)) {
     return;
 }
 
-$vendor = __DIR__ . '/vendor/autoload.php';
+// Third-party libraries are scoped by Strauss into vendor-prefixed/ under the
+// Hensh\WpAwareErrors\Vendor\ namespace, so they cannot clash with copies
+// bundled by other plugins. The unscoped vendor/ directory is development-only.
+$vendor = __DIR__ . '/vendor-prefixed/autoload.php';
 if (! defined('WP_AWARE_ERRORS_DISABLE_COMPOSER_AUTOLOAD') && is_readable($vendor)) {
     require_once $vendor;
 }

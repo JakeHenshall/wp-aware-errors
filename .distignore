@@ -8,4 +8,7 @@ phpunit-integration.xml.dist
 tests
 composer.json
 composer.lock
-
+/vendor
+/dist
+/bin
+/.distignore

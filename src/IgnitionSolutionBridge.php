@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hensh\WpAwareErrors;
 
-use Spatie\ErrorSolutions\Contracts\BaseSolution;
-use Spatie\ErrorSolutions\Contracts\HasSolutionsForThrowable;
-use Spatie\ErrorSolutions\Contracts\Solution;
+use Hensh\WpAwareErrors\Vendor\Spatie\ErrorSolutions\Contracts\BaseSolution;
+use Hensh\WpAwareErrors\Vendor\Spatie\ErrorSolutions\Contracts\HasSolutionsForThrowable;
+use Hensh\WpAwareErrors\Vendor\Spatie\ErrorSolutions\Contracts\Solution;
 use Throwable;
 
 /** Adapts this plugin's solution providers to the solutions Ignition renders. */

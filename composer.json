@@ -8,6 +8,7 @@
     "spatie/ignition": "^1.16"
   },
   "require-dev": {
+    "brianhenryie/strauss": "^0.32.0",
     "phpunit/phpunit": "^11.5",
     "yoast/phpunit-polyfills": "^3.0"
   },
@@ -22,13 +23,33 @@
     }
   },
   "scripts": {
+    "prefix-vendor": "@php -d memory_limit=1G vendor/bin/strauss",
+    "post-install-cmd": [
+      "[ ! -f vendor/bin/strauss ] || \"$PHP_BINARY\" -d memory_limit=1G vendor/bin/strauss"
+    ],
+    "post-update-cmd": [
+      "[ ! -f vendor/bin/strauss ] || \"$PHP_BINARY\" -d memory_limit=1G vendor/bin/strauss"
+    ],
     "test": "phpunit",
-    "test:integration": "bash tests/integration/run.sh"
+    "test:integration": "bash tests/integration/run.sh",
+    "build": "bash bin/build-zip.sh"
   },
   "config": {
     "platform": {
       "php": "8.2.0"
     },
     "sort-packages": true
+  },
+  "extra": {
+    "strauss": {
+      "target_directory": "vendor-prefixed",
+      "namespace_prefix": "Hensh\\WpAwareErrors\\Vendor\\",
+      "classmap_prefix": "Hensh_WpAwareErrors_",
+      "delete_vendor_packages": false
+    }
+  },
+  "scripts-descriptions": {
+    "prefix-vendor": "Scope runtime dependencies into vendor-prefixed/ with Strauss.",
+    "build": "Build the installable plugin zip into dist/."
   }
 }

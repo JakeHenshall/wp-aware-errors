@@ -4,13 +4,15 @@ A **WordPress-aware** exception debugger that renders [Spatie Ignition](https://
 
 ## Install as a plugin
 
-Install dependencies, then upload the plugin:
+Download `wp-aware-errors-<version>.zip` from the [GitHub releases](https://github.com/JakeHenshall/wp-aware-errors/releases), or build it yourself:
 
 ```bash
-composer install --no-dev --optimize-autoloader
+composer build
 ```
 
-`spatie/ignition` is required at runtime. Upload `wp-aware-errors.zip` in **Plugins → Add New → Upload Plugin**, then activate it. The zip must include the `vendor/` directory produced by Composer.
+Upload the zip in **Plugins → Add New → Upload Plugin**, then activate it.
+
+`spatie/ignition` and its dependencies (parts of Laravel, Symfony and Carbon) ship scoped by [Strauss](https://github.com/BrianHenryIE/strauss) into `vendor-prefixed/` under the `Hensh\WpAwareErrors\Vendor\` namespace, with global helper functions prefixed `hensh_wpawareerrors_`. They cannot clash with different versions of the same libraries bundled by other plugins. The Symfony polyfills stay global by design; they only define functions PHP itself is missing.
 
 ## Use as a theme drop-in
 
@@ -173,7 +175,7 @@ Fatal errors that happen before the main plugin can load are recorded by the opt
 
 - WordPress 6.2 or newer.
 - PHP 8.2 or newer.
-- Composer is required for the Ignition runtime; the plugin's own classes also ship with a dependency-free PSR-4 autoloader.
+- Release zips are self-contained. Working from a git checkout requires Composer; the plugin's own classes also ship with a dependency-free PSR-4 autoloader.
 
 ## Development
 
@@ -181,6 +183,10 @@ Fatal errors that happen before the main plugin can load are recorded by the opt
 composer install
 composer test
 ```
+
+`composer install` runs Strauss afterwards to regenerate `vendor-prefixed/` (it is git-ignored). Run `composer prefix-vendor` to regenerate it by hand. Plugin code must reference the scoped namespaces (`use Hensh\WpAwareErrors\Vendor\Spatie\…`); the unscoped `vendor/` directory is for development tools only and never ships. `ScopedDependenciesTest` fails if an unscoped reference slips in.
+
+`composer build` builds `dist/wp-aware-errors-<version>.zip` from `HEAD` (pass a ref to `bin/build-zip.sh` for another, such as a tag).
 
 The unit suite covers sanitisation, request redaction, access-policy decisions, renderer escaping/accessibility hooks, protocol responses, Ignition report sanitisation, history migration, providers, source reading and component classification.
 
@@ -215,7 +221,7 @@ Use a disposable database. The integration harness is a development-only conveni
 - WordPress `wp_die()` fatal errors follow the same policy as thrown exceptions.
 - No synthetic credentials or exception details leak into HTML/JSON.
 
-The GitHub Actions workflow in `.github/workflows/tests.yml` runs unit tests, single-site integration tests, multisite integration tests, and the HTTP smoke suite.
+The GitHub Actions workflow in `.github/workflows/tests.yml` runs unit tests, single-site integration tests, multisite integration tests, the HTTP smoke suite, and a build job that checks the zip ships only scoped dependencies and uploads it as an artifact.
 
 ## Optional early fatal handler
 
