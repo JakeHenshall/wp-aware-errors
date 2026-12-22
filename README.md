@@ -75,7 +75,7 @@ define('WP_AWARE_ERRORS_ALLOW_ANONYMOUS', true);
 
 - Unknown environments, unavailable authentication, or capability-check failures fall back to a generic page.
 - The capability can be changed with the `wp_aware_errors_view_capability` filter (default `manage_options`).
-- Setting `WP_AWARE_ERRORS_ENABLED` to `false` disables the plugin handler entirely and leaves WordPress's native fatal handling in control. Without that explicit opt-out, production/staging still receives the plugin's generic page and reference; expensive diagnostics are only recorded when detailed output could be authorised.
+- Setting `WP_AWARE_ERRORS_ENABLED` to `false` disables the plugin handler entirely and leaves WordPress's native fatal handling in control. Without that explicit opt-out, production/staging still receives the plugin's generic page and reference; expensive diagnostics are only recorded when detailed output could be authorised. Recent hooks are recorded only for requests that carry a WordPress login cookie or an authorization header, WP-CLI and XML-RPC requests, or when `WP_AWARE_ERRORS_ALLOW_ANONYMOUS` is on.
 
 When details are not permitted, the visitor receives only a clean generic page with an opaque reference such as `WAE-1A2B3C4D5E6F7A8B`. The same reference is stored with the sanitised internal history record.
 

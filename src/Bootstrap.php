@@ -28,7 +28,11 @@ final class Bootstrap
         // possible. Production/staging without opt-in still gets a safe generic
         // page and a correlation reference.
         if (Gate::diagnosticsEnabled()) {
-            HookRecorder::register();
+            // The recorder runs on every hook, thousands of times per page, so skip
+            // it for visitors who could never be shown the result.
+            if (AccessPolicy::mayViewDetailsLater()) {
+                HookRecorder::register();
+            }
             RequestInspector::register();
         }
 

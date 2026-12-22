@@ -145,4 +145,22 @@ final class ErrorHistoryTest extends TestCase
         self::assertFalse(ErrorHistory::hasLegacyNotice());
         self::assertFalse(ErrorHistory::hasQuarantinedRecords());
     }
+
+    public function testExistingRowsAreStillSanitisedOnReadAfterStoring(): void
+    {
+        $GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] = 2;
+        $GLOBALS['wp_test_options'][self::OPTION] = [
+            ['reference' => 'WAE-1234567890ABCDEF', 'message' => 'password=hunter2', 'uri' => '/?token=abc', 'extra' => 'x'],
+            'not-a-record',
+        ];
+
+        ErrorHistory::store(ExceptionData::fromThrowable(new RuntimeException('boom')), []);
+
+        $all = ErrorHistory::all();
+        self::assertCount(2, $all);
+        self::assertSame('boom', $all[0]['message']);
+        self::assertSame('password=••••', $all[1]['message']);
+        self::assertSame('/?token=••••', $all[1]['uri']);
+        self::assertArrayNotHasKey('extra', $all[1]);
+    }
 }

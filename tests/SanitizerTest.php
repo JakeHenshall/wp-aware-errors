@@ -117,4 +117,19 @@ final class SanitizerTest extends TestCase
         self::assertSame(12, $out['id']);
         self::assertSame('[depth limited]', $out['filters']['status']);
     }
+
+    public function testRepeatedKeysAreClassifiedConsistently(): void
+    {
+        // Enough distinct keys to overflow the classification cache, plus a very long one.
+        $long = str_repeat('x', 5000) . '_password';
+        for ($pass = 0; $pass < 2; $pass++) {
+            for ($i = 0; $i < 600; $i++) {
+                self::assertSame('v', Sanitizer::value('field' . $i, 'v'));
+            }
+            self::assertSame('••••••••', Sanitizer::value('user_pass', 'v'));
+            self::assertSame('••••••••', Sanitizer::value($long, 'v'));
+            self::assertSame('/?q=1&token=••••', Sanitizer::value('uri', '/?q=1&token=abc'));
+            self::assertSame('v', Sanitizer::value('123', 'v'));
+        }
+    }
 }

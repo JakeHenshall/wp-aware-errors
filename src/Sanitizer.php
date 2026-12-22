@@ -32,6 +32,12 @@ final class Sanitizer
         '/\bsk-[A-Za-z0-9_-]{8,}\b/i' => '••••',
     ];
 
+    private const KEY_CACHE_SIZE = 512;
+    private const KEY_CACHE_MAX_LENGTH = 64;
+
+    /** @var array<array-key,array{bool,bool}> Key => [sensitive, URL]. */
+    private static array $keyCache = [];
+
     public static function value(string $key, mixed $value, int $depth = 0): mixed
     {
         return self::dump($value, $key, $depth, 3, 30, 500, true);
@@ -164,6 +170,39 @@ final class Sanitizer
 
     private static function sensitive(string $key): bool
     {
+        return self::classifyKey($key)[0];
+    }
+
+    private static function urlKey(string $key): bool
+    {
+        return self::classifyKey($key)[1];
+    }
+
+    /**
+     * The same few keys are checked over and over, so remember the answers. The
+     * cache is bounded because keys can come from request data.
+     *
+     * @return array{bool,bool}
+     */
+    private static function classifyKey(string $key): array
+    {
+        if (isset(self::$keyCache[$key])) {
+            return self::$keyCache[$key];
+        }
+
+        $result = [self::isSensitiveKey($key), self::isUrlKey($key)];
+        if (strlen($key) <= self::KEY_CACHE_MAX_LENGTH) {
+            if (count(self::$keyCache) >= self::KEY_CACHE_SIZE) {
+                self::$keyCache = [];
+            }
+            self::$keyCache[$key] = $result;
+        }
+
+        return $result;
+    }
+
+    private static function isSensitiveKey(string $key): bool
+    {
         $key = str_replace(['-', ' '], '_', $key);
         $key = preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', '_', $key) ?? $key;
         $key = strtolower($key);
@@ -185,7 +224,7 @@ final class Sanitizer
         return false;
     }
 
-    private static function urlKey(string $key): bool
+    private static function isUrlKey(string $key): bool
     {
         $key = str_replace(['-', ' '], '_', $key);
         $key = preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', '_', $key) ?? $key;

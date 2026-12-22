@@ -35,13 +35,10 @@ final class ErrorHistory
             if (! is_array($history)) {
                 $history = [];
             }
-            $cleanHistory = [];
-            foreach ($history as $row) {
-                if (is_array($row)) {
-                    $cleanHistory[] = self::sanitiseRecord($row);
-                }
-            }
-            $history = $cleanHistory;
+            // Rows were sanitised when written and are sanitised again by all()
+            // before display. If the redaction rules change, bump SCHEMA_VERSION so
+            // migrateLegacy() cleans the stored rows once.
+            $history = array_values(array_filter($history, 'is_array'));
 
             $source = (array) ($context['likely_source'] ?? []);
             $request = (array) ($context['request'] ?? []);

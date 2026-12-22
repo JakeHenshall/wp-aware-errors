@@ -64,6 +64,55 @@ final class AccessPolicy
         return Gate::toBool(WP_AWARE_ERRORS_ALLOW_ANONYMOUS);
     }
 
+    /**
+     * Cheap early check, made before WordPress knows the current user: could this
+     * request turn out to be allowed to see details? It only decides whether hook
+     * recording is worth its cost and never grants access; canViewDetails() does.
+     */
+    public static function mayViewDetailsLater(): bool
+    {
+        if (self::anonymousDebuggingEnabled()) {
+            return true;
+        }
+        // WP-CLI (--user) and XML-RPC (credentials in the body) send no cookie.
+        if (PHP_SAPI === 'cli' || (defined('WP_CLI') && WP_CLI) || (defined('XMLRPC_REQUEST') && XMLRPC_REQUEST)) {
+            return true;
+        }
+
+        return self::carriesCredentials(
+            $_COOKIE,
+            $_SERVER,
+            defined('LOGGED_IN_COOKIE') ? (string) LOGGED_IN_COOKIE : ''
+        );
+    }
+
+    /**
+     * Whether a request carries a login cookie or authorization header. Presence
+     * only: nothing is validated here.
+     *
+     * @param array<array-key,mixed> $cookies
+     * @param array<array-key,mixed> $server
+     */
+    public static function carriesCredentials(array $cookies, array $server, string $loginCookie = ''): bool
+    {
+        foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'PHP_AUTH_USER'] as $key) {
+            if (($server[$key] ?? '') !== '') {
+                return true;
+            }
+        }
+        if ($loginCookie !== '' && isset($cookies[$loginCookie])) {
+            return true;
+        }
+        // LOGGED_IN_COOKIE is not defined yet when running as an MU plugin.
+        foreach ($cookies as $name => $_) {
+            if (str_starts_with((string) $name, 'wordpress_logged_in')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function canViewDetails(): bool
     {
         try {
