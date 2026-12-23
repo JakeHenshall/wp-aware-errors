@@ -50,6 +50,22 @@ final class HookRecorder
     {
         if (! function_exists('add_filter')) return;
         add_filter('all', [self::class, 'record'], PHP_INT_MIN, 4);
+
+        // Listening to 'all' slows down every hook, so stop as soon as WordPress
+        // knows the user cannot see the result. The user can change mid-request
+        // (REST application passwords, XML-RPC, `wp --user`), so this can also
+        // resume recording. 'init' catches capability filters added late.
+        add_action('set_current_user', [self::class, 'followCurrentUser'], PHP_INT_MAX);
+        add_action('init', [self::class, 'followCurrentUser'], PHP_INT_MAX);
+    }
+
+    public static function followCurrentUser(): void
+    {
+        if (AccessPolicy::canViewDetails()) {
+            add_filter('all', [self::class, 'record'], PHP_INT_MIN, 4);
+        } else {
+            remove_filter('all', [self::class, 'record'], PHP_INT_MIN);
+        }
     }
 
     public static function record(mixed ...$args): mixed

@@ -14,6 +14,8 @@ final class HookRecorderTest extends TestCase
         State::resetHookRecorder();
         $GLOBALS['wp_current_filter'] = [];
         $GLOBALS['wp_test_current_filter'] = '';
+        $GLOBALS['wp_test_hooks'] = [];
+        $GLOBALS['wp_test_is_admin'] = true;
     }
 
     protected function tearDown(): void
@@ -21,6 +23,8 @@ final class HookRecorderTest extends TestCase
         State::resetHookRecorder();
         $GLOBALS['wp_current_filter'] = [];
         $GLOBALS['wp_test_current_filter'] = '';
+        $GLOBALS['wp_test_hooks'] = [];
+        $GLOBALS['wp_test_is_admin'] = true;
     }
 
     public function testKeepsOnlyTheMostRecentHooks(): void
@@ -95,5 +99,65 @@ final class HookRecorderTest extends TestCase
         $GLOBALS['wp_current_filter'] = ['init', 'save_post', 'save_post'];
 
         self::assertSame(['init', 'save_post', 'save_post'], HookRecorder::activeStack());
+    }
+
+    public function testKeepsRecordingForUsersWhoCanViewDetails(): void
+    {
+        HookRecorder::register();
+        self::fire('set_current_user');
+
+        self::assertTrue(self::isRecording());
+    }
+
+    public function testStopsRecordingOnceTheUserCannotViewDetails(): void
+    {
+        HookRecorder::register();
+        self::assertTrue(self::isRecording());
+
+        $GLOBALS['wp_test_is_admin'] = false;
+        self::fire('set_current_user');
+
+        self::assertFalse(self::isRecording());
+    }
+
+    public function testResumesRecordingWhenTheRequestSwitchesToAnAdministrator(): void
+    {
+        // REST application passwords, XML-RPC and `wp --user` authenticate late.
+        HookRecorder::register();
+        $GLOBALS['wp_test_is_admin'] = false;
+        self::fire('set_current_user');
+        self::assertFalse(self::isRecording());
+
+        $GLOBALS['wp_test_is_admin'] = true;
+        self::fire('set_current_user');
+
+        self::assertTrue(self::isRecording());
+    }
+
+    public function testChecksAgainAfterInitInCaseCapabilitiesWereFilteredLate(): void
+    {
+        // A theme can add a wp_aware_errors_view_capability filter after an early
+        // plugin has already caused WordPress to set the current user.
+        HookRecorder::register();
+        $GLOBALS['wp_test_is_admin'] = false;
+        self::fire('set_current_user');
+        self::assertFalse(self::isRecording());
+
+        $GLOBALS['wp_test_is_admin'] = true;
+        self::fire('init');
+
+        self::assertTrue(self::isRecording());
+    }
+
+    private static function fire(string $hook): void
+    {
+        foreach ($GLOBALS['wp_test_hooks'][$hook] ?? [] as [$callback]) {
+            $callback();
+        }
+    }
+
+    private static function isRecording(): bool
+    {
+        return in_array([HookRecorder::class, 'record'], array_column($GLOBALS['wp_test_hooks']['all'] ?? [], 0), true);
     }
 }

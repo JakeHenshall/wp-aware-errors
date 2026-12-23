@@ -34,9 +34,21 @@ if (class_exists('Hensh\\WpAwareErrors\\Bootstrap', false)) {
 // Third-party libraries are scoped by Strauss into vendor-prefixed/ under the
 // Hensh\WpAwareErrors\Vendor\ namespace, so they cannot clash with copies
 // bundled by other plugins. The unscoped vendor/ directory is development-only.
-$vendor = __DIR__ . '/vendor-prefixed/autoload.php';
-if (! defined('WP_AWARE_ERRORS_DISABLE_COMPOSER_AUTOLOAD') && is_readable($vendor)) {
-    require_once $vendor;
+// Only the detailed error page uses them, so their autoloader (a large classmap
+// plus helper files) is loaded on first use, not on every request.
+if (! defined('WP_AWARE_ERRORS_DISABLE_COMPOSER_AUTOLOAD')) {
+    spl_autoload_register(static function (string $class): void {
+        static $loaded = false;
+        if ($loaded || ! str_starts_with($class, 'Hensh\\WpAwareErrors\\Vendor\\')) {
+            return;
+        }
+        $loaded = true;
+
+        $vendor = __DIR__ . '/vendor-prefixed/autoload.php';
+        if (is_readable($vendor)) {
+            (require $vendor)->loadClass($class);
+        }
+    });
 }
 
 require_once __DIR__ . '/autoload.php';
