@@ -66,28 +66,11 @@ final class ErrorResponse
     public static function send(array $response, string $kind): void
     {
         if ($kind === RequestKind::CLI) {
-            if (defined('STDERR')) {
-                fwrite(STDERR, $response['body']);
-            } else {
-                echo $response['body'];
-            }
+            ErrorOutput::terminal($response['body']);
             return;
         }
 
-        if (! headers_sent()) {
-            if (function_exists('status_header')) {
-                status_header($response['status']);
-            } else {
-                http_response_code($response['status']);
-            }
-            foreach ($response['headers'] as $name => $value) {
-                header($name . ': ' . $value);
-            }
-            header('X-Robots-Tag: noindex, nofollow', true);
-            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-            header('X-Content-Type-Options: nosniff', true);
-        }
-
+        ErrorOutput::begin($response['status'], $response['headers']['Content-Type'] ?? 'text/html; charset=UTF-8');
         echo $response['body'];
     }
 

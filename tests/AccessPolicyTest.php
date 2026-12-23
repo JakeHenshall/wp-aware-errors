@@ -43,4 +43,33 @@ final class AccessPolicyTest extends TestCase
         self::assertFalse(AccessPolicy::decide('weird', true, false, false, true, true));
         self::assertFalse(AccessPolicy::decide('weird', false, true, true, true, true));
     }
+
+    public function testPlainVisitorsCarryNoCredentials(): void
+    {
+        self::assertFalse(AccessPolicy::carriesCredentials([], []));
+        self::assertFalse(AccessPolicy::carriesCredentials(
+            ['wordpress_test_cookie' => 'WP Cookie check', 'wp-settings-1' => 'x', 0 => 'y'],
+            ['REQUEST_METHOD' => 'GET', 'HTTP_AUTHORIZATION' => '']
+        ));
+    }
+
+    public function testLoginCookiesCountAsCredentials(): void
+    {
+        self::assertTrue(AccessPolicy::carriesCredentials(['wordpress_logged_in_abc123' => 'admin|1|x'], []));
+        self::assertTrue(AccessPolicy::carriesCredentials(['my_custom_login' => 'admin|1|x'], [], 'my_custom_login'));
+        self::assertFalse(AccessPolicy::carriesCredentials(['my_custom_login' => 'admin|1|x'], []));
+    }
+
+    public function testAuthorizationHeadersCountAsCredentials(): void
+    {
+        self::assertTrue(AccessPolicy::carriesCredentials([], ['HTTP_AUTHORIZATION' => 'Basic abc']));
+        self::assertTrue(AccessPolicy::carriesCredentials([], ['REDIRECT_HTTP_AUTHORIZATION' => 'Basic abc']));
+        self::assertTrue(AccessPolicy::carriesCredentials([], ['PHP_AUTH_USER' => 'admin']));
+    }
+
+    public function testCommandLineRequestsMayStillViewDetails(): void
+    {
+        // PHPUnit runs on the CLI, like `wp --user=admin`, which sends no cookie.
+        self::assertTrue(AccessPolicy::mayViewDetailsLater());
+    }
 }

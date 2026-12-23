@@ -40,6 +40,7 @@ $GLOBALS['wp_test_theme_root'] = WP_CONTENT_DIR . '/themes';
 $GLOBALS['wp_test_theme'] = null;
 $GLOBALS['wp_test_current_filter'] = '';
 $GLOBALS['wp_test_hooks'] = [];
+$GLOBALS['wp_test_is_admin'] = true;
 
 if (! class_exists('WP_Error')) {
     final class WP_Error
@@ -169,6 +170,15 @@ if (! function_exists('add_filter')) {
         return true;
     }
 }
+if (! function_exists('remove_filter')) {
+    function remove_filter(string $hook, callable $callback, int $priority = 10): bool
+    {
+        $before = $GLOBALS['wp_test_hooks'][$hook] ?? [];
+        $after = array_filter($before, static fn (array $entry): bool => $entry[0] !== $callback || $entry[1] !== $priority);
+        $GLOBALS['wp_test_hooks'][$hook] = array_values($after);
+        return count($after) !== count($before);
+    }
+}
 if (! function_exists('add_action')) {
     function add_action(string $hook, callable $callback, int $priority = 10, int $acceptedArgs = 1): bool
     {
@@ -184,7 +194,7 @@ if (! function_exists('is_user_logged_in')) {
 if (! function_exists('current_user_can')) {
     function current_user_can(string $capability): bool
     {
-        return $capability === 'manage_options';
+        return $GLOBALS['wp_test_is_admin'] && $capability === 'manage_options';
     }
 }
 if (! function_exists('current_filter')) {

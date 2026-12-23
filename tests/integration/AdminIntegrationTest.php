@@ -48,6 +48,42 @@ final class AdminIntegrationTest extends WP_UnitTestCase
         self::assertFalse(current_user_can('manage_options'));
     }
 
+    public function testHistoryComesFirstAndPreviewsLoadOnlyWhenOpened(): void
+    {
+        wp_set_current_user($this->factory->user->create(['role' => 'administrator']));
+        ErrorHistory::store(
+            ExceptionData::fromThrowable(new RuntimeException('<script>alert(1)</script> password=hunter2')),
+            ['likely_source' => ['label' => 'Shop', 'kind' => 'plugin'], 'request' => ['method' => 'GET', 'uri' => '/checkout?key=RESETKEY123']],
+            'WAE-1234567890ABCDEF'
+        );
+        ErrorHistory::addEarlyReference('WAE-FEDCBA0987654321');
+
+        $html = self::page();
+        self::assertLessThan(strpos($html, 'Error page previews'), strpos($html, 'Recent errors'));
+        self::assertStringContainsString('WAE-1234567890ABCDEF', $html);
+        self::assertStringContainsString('WAE-FEDCBA0987654321', $html);
+        self::assertStringContainsString('<time datetime="', $html);
+        self::assertStringNotContainsString('<script>alert(1)', $html);
+        self::assertStringNotContainsString('hunter2', $html);
+        self::assertStringNotContainsString('RESETKEY123', $html);
+        self::assertStringContainsString('<details class="wp-aware-previews-toggle"><summary>', $html);
+        // Clearing changes data, so it must be a POST form and never a link.
+        self::assertMatchesRegularExpression('/<form method="post"[^>]*>.*wp_aware_errors_clear_history/s', $html);
+        self::assertDoesNotMatchRegularExpression('/href="[^"]*wp_aware_errors_clear/', $html);
+
+        $_GET['previews'] = '1';
+        self::assertStringContainsString('<details class="wp-aware-previews-toggle" open>', self::page());
+        unset($_GET['previews']);
+    }
+
+    private static function page(): string
+    {
+        ob_start();
+        Admin::page();
+
+        return (string) ob_get_clean();
+    }
+
     public function testThemeSettingIsPersistedAndSanitised(): void
     {
         wp_set_current_user($this->factory->user->create(['role' => 'administrator']));
@@ -165,7 +201,7 @@ final class AdminIntegrationTest extends WP_UnitTestCase
         self::assertStringNotContainsString('TEST_PASSWORD_123', (string) $history[0]['message']);
         self::assertStringNotContainsString('TEST_TOKEN_123', (string) $history[0]['uri']);
         self::assertTrue(ErrorHistory::hasLegacyNotice());
-        self::assertSame(2, (int) get_option('wp_aware_errors_history_schema'));
+        self::assertSame(3, (int) get_option('wp_aware_errors_history_schema'));
 
         ErrorHistory::clearLegacy();
 

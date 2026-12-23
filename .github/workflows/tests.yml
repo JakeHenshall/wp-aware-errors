@@ -27,6 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         multisite: ['0', '1']
+        # The newest versions and the oldest ones the plugin supports.
+        versions:
+          - { wp: latest, php: '8.4' }
+          - { wp: '6.2', php: '8.2' }
     services:
       mysql:
         image: mysql:8.0
@@ -43,13 +47,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ matrix.versions.php }}
           tools: composer
           coverage: none
       - run: sudo apt-get update && sudo apt-get install -y subversion
       - run: composer install --no-interaction --prefer-dist
       - name: Install WordPress test library
-        run: bash tests/integration/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
+        run: bash tests/integration/install-wp-tests.sh wordpress_test root root 127.0.0.1 ${{ matrix.versions.wp }}
         env:
           WP_TESTS_DIR: ${{ runner.temp }}/wordpress-tests-lib
           WP_CORE_DIR: ${{ runner.temp }}/wordpress
@@ -66,6 +70,12 @@ jobs:
 
   http-smoke:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        versions:
+          - { wp: latest, php: '8.4' }
+          - { wp: '6.2', php: '8.2' }
     services:
       mysql:
         image: mysql:8.0
@@ -82,13 +92,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ matrix.versions.php }}
           tools: composer
           coverage: none
       - run: sudo apt-get update && sudo apt-get install -y subversion
       - run: composer install --no-interaction --prefer-dist
       - name: Install WordPress core
-        run: bash tests/integration/install-wp-tests.sh wordpress_http root root 127.0.0.1 latest
+        run: bash tests/integration/install-wp-tests.sh wordpress_http root root 127.0.0.1 ${{ matrix.versions.wp }}
         env:
           WP_TESTS_DIR: ${{ runner.temp }}/wordpress-tests-lib-http
           WP_CORE_DIR: ${{ runner.temp }}/wordpress-http

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hensh\WpAwareErrors\Tests;
 
 use Hensh\WpAwareErrors\FrameClassifier;
+use Hensh\WpAwareErrors\Installation;
 use PHPUnit\Framework\TestCase;
 
 final class FrameClassifierTest extends TestCase
@@ -50,6 +51,21 @@ final class FrameClassifierTest extends TestCase
 
         self::assertSame('runtime', $runtime['kind']);
         self::assertTrue($runtime['internal']);
+    }
+
+    public function testRecognisesPluginsLoadedThroughASymlink(): void
+    {
+        // PHP reports the real path; WordPress records where the link lives.
+        $GLOBALS['wp_plugin_paths'] = [WP_PLUGIN_DIR . '/linked' => '/home/dev/code/linked'];
+        try {
+            $frame = FrameClassifier::classify('/home/dev/code/linked/src/a.php');
+            self::assertSame(['plugin', 'linked'], [$frame['kind'], $frame['slug']]);
+            self::assertSame('wp-content/plugins/linked/src/a.php', FrameClassifier::relative('/home/dev/code/linked/src/a.php'));
+            self::assertSame('app', FrameClassifier::classify('/home/dev/code/linked-other/a.php')['kind']);
+            self::assertSame('plugin', Installation::detect('/home/dev/code/linked/linked.php')->mode);
+        } finally {
+            unset($GLOBALS['wp_plugin_paths']);
+        }
     }
 
     public function testRelativePathStripsAbspath(): void

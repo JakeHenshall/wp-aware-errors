@@ -6,9 +6,20 @@ namespace Hensh\WpAwareErrors;
 
 use Throwable;
 
+// Imported so that PHP compiles them to single instructions: record() runs on every hook.
+use function count;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function strlen;
+
 final class HookRecorder
 {
-    /** @var list<array<string,mixed>> */
+    /** @var array<int,array{string,float,list<mixed>,bool}> Name, time, first arguments, whether there were more. */
     private static array $history = [];
     private static int $limit = 50;
     private static bool $recording = false;
@@ -46,10 +57,49 @@ final class HookRecorder
         'pre_set_theme_mod_nav_menu_locations' => true,
     ];
 
+    /**
+     * WordPress hooks that pass a password or one-time key although their name does
+     * not say so: signing in, multisite sign-up and invitations, recovery mode.
+     */
+    private const SECRET_HOOKS = '/^(?:wp_)?authenticate(?:_|$)'
+        . '|^(?:wpmu_(?:activate|welcome|signup)|after_signup|signup_(?:user|site)|update_welcome)_'
+        . '|^(?:invite_user|generate_recovery_mode_key|recovery_mode_begin_url)$/';
+
     public static function register(): void
     {
         if (! function_exists('add_filter')) return;
         add_filter('all', [self::class, 'record'], PHP_INT_MIN, 4);
+
+        // Listening to 'all' slows down every hook, so stop as soon as WordPress
+        // knows the user cannot see the result. The user can change mid-request
+        // (REST application passwords, XML-RPC, `wp --user`), so this can also
+        // resume recording. 'init' catches capability filters added late.
+        add_action('set_current_user', [self::class, 'followCurrentUser'], PHP_INT_MAX);
+        add_action('init', [self::class, 'followCurrentUser'], PHP_INT_MAX);
+    }
+
+    /**
+     * Freezes the history when an error is being handled. Building the error page
+     * fires dozens of hooks, which would push out the ones that led to the error.
+     */
+    public static function stop(): void
+    {
+        self::$stopped = true;
+        if (function_exists('remove_filter')) {
+            remove_filter('all', [self::class, 'record'], PHP_INT_MIN);
+        }
+    }
+
+    public static function followCurrentUser(): void
+    {
+        if (self::$stopped) {
+            return;
+        }
+        if (AccessPolicy::canViewDetails()) {
+            add_filter('all', [self::class, 'record'], PHP_INT_MIN, 4);
+        } else {
+            remove_filter('all', [self::class, 'record'], PHP_INT_MIN);
+        }
     }
 
     public static function record(mixed ...$args): mixed
@@ -61,7 +111,7 @@ final class HookRecorder
 
         self::$recording = true;
         try {
-            $name = function_exists('current_filter') ? (string) current_filter() : '';
+            $name = (string) current_filter();
             if ($name === '' || $name === 'all') {
                 // Some WordPress paths report the aggregate hook instead of the real one.
                 $name = is_string($first) ? $first : '';
@@ -69,9 +119,6 @@ final class HookRecorder
             if ($name === '') {
                 return $first;
             }
-            // WordPress passes the hook name itself as the first argument to 'all'
-            // callbacks; drop it so arg0 is the hook's real first argument.
-            $hookArgs = $first === $name ? array_slice($args, 1) : $args;
 
             // Checking ini_get()/memory_get_usage() on every hook is measurable overhead
             // on hook-heavy requests, so sample the pressure every 25 hooks.
@@ -86,29 +133,27 @@ final class HookRecorder
                 }
             }
 
-            $item = [
-                'name' => $name,
-                'time' => microtime(true),
-                'args' => [],
-            ];
-
             self::$argumentsConfigured ??= ! defined('WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS')
                 || Gate::toBool(WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS);
-            $wantArgs = self::$captureArgs && self::$argumentsConfigured && ! isset(self::FAT_HOOKS[$name]);
 
-            if ($wantArgs) {
-                foreach (array_slice($hookArgs, 0, 4) as $i => $arg) {
-                    $item['args']['arg' . $i] = self::summarize($arg);
-                }
-                if (count($hookArgs) > 4) {
-                    $item['args']['…'] = '[additional arguments omitted]';
+            $kept = [];
+            $more = false;
+            if (self::$captureArgs && self::$argumentsConfigured && ! isset(self::FAT_HOOKS[$name])) {
+                // WordPress passes the hook name itself as the first argument to 'all'
+                // callbacks; skip it so arg0 is the hook's real first argument.
+                $start = $first === $name ? 1 : 0;
+                $count = count($args);
+                $more = $count > $start + 4;
+                for ($i = $start, $end = $more ? $start + 4 : $count; $i < $end; $i++) {
+                    $arg = $args[$i];
+                    // Most arguments are short text or numbers, which need no summary.
+                    $kept[] = $arg === null || (is_string($arg) ? ! isset($arg[400]) : is_scalar($arg)) ? $arg : self::summarize($arg);
                 }
             }
 
             // Fixed-size ring buffer: overwriting one slot is O(1), unlike
             // re-slicing the whole history on every one of thousands of hooks.
-            self::$history[self::$cursor % self::$limit] = $item;
-            self::$cursor++;
+            self::$history[self::$cursor++ % self::$limit] = [$name, microtime(true), $kept, $more];
         } catch (Throwable) {
         } finally {
             self::$recording = false;
@@ -128,11 +173,18 @@ final class HookRecorder
     public static function recentDetailed(int $limit = 8): array
     {
         $items = array_values(array_slice(self::ordered(), -$limit));
+        // Redaction is deferred until the snapshot is actually read, so the hot
+        // recording path never runs the secret checks.
         foreach ($items as &$item) {
-            foreach ((array) ($item['args'] ?? []) as $key => $arg) {
-                if (is_string($arg) && $key !== '…') {
-                    // Redaction is deferred until the snapshot is actually read,
-                    // so the hot recording path never runs the secret regexes.
+            $args = (array) ($item['args'] ?? []);
+            $secret = self::carriesSecrets((string) $item['name'], $args);
+            foreach ($args as $key => $arg) {
+                if ($key === '…') {
+                    continue;
+                }
+                if ($secret && (is_string($arg) || is_int($arg) || is_float($arg))) {
+                    $item['args'][$key] = '••••••••';
+                } elseif (is_string($arg)) {
                     $arg = Sanitizer::text($arg);
                     $item['args'][$key] = strlen($arg) > 120 ? substr($arg, 0, 120) . '…' : $arg;
                 }
@@ -143,16 +195,49 @@ final class HookRecorder
         return $items;
     }
 
-    /** @return list<array<string,mixed>> Oldest first. */
-    private static function ordered(): array
+    /**
+     * Hook arguments are positional, so a bare password, auth salt or login cookie
+     * has no label that redaction could match. Judge the whole call instead: by the
+     * hook's name, or by an argument naming a secret (update_option('api_key', …)).
+     *
+     * @param array<array-key,mixed> $args
+     */
+    private static function carriesSecrets(string $hook, array $args): bool
     {
-        if (self::$cursor <= self::$limit) {
-            return array_values(self::$history);
+        if (preg_match(self::SECRET_HOOKS, $hook) === 1 || Sanitizer::isSensitiveName($hook)) {
+            return true;
+        }
+        foreach ($args as $arg) {
+            if (is_string($arg) && preg_match('/^[\w-]{1,64}$/', $arg) === 1 && Sanitizer::isSensitiveName($arg)) {
+                return true;
+            }
         }
 
-        $start = self::$cursor % self::$limit;
+        return false;
+    }
 
-        return array_merge(array_slice(self::$history, $start), array_slice(self::$history, 0, $start));
+    /** @return list<array{name:string,time:float,args:array<string,mixed>}> Oldest first. */
+    private static function ordered(): array
+    {
+        $history = self::$history;
+        if (self::$cursor > self::$limit) {
+            $start = self::$cursor % self::$limit;
+            $history = array_merge(array_slice($history, $start), array_slice($history, 0, $start));
+        }
+
+        $items = [];
+        foreach ($history as [$name, $time, $kept, $more]) {
+            $args = [];
+            foreach ($kept as $i => $arg) {
+                $args['arg' . $i] = $arg;
+            }
+            if ($more) {
+                $args['…'] = '[additional arguments omitted]';
+            }
+            $items[] = ['name' => $name, 'time' => $time, 'args' => $args];
+        }
+
+        return $items;
     }
 
     /** @return list<string> */

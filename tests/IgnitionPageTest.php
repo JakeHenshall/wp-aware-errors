@@ -30,6 +30,26 @@ final class IgnitionPageTest extends TestCase
         self::assertStringNotContainsString('hunter2', $html);
         self::assertStringContainsString('password=••••', $html);
         self::assertStringContainsString('<summary', $html);
-        self::assertStringContainsString('scope="row"', $html);
+        self::assertStringContainsString('<dt>Likely source</dt><dd>Plugin: shop</dd>', $html);
+    }
+
+    public function testContextIsALabelledSectionThatStartsOpen(): void
+    {
+        $html = (new ReflectionMethod(IgnitionPage::class, 'contextPanel'))->invoke(null, [], 'WAE-1234567890ABCDEF');
+
+        self::assertStringStartsWith('<section id="wp-aware-context" aria-labelledby="wp-aware-context-title">', $html);
+        self::assertStringContainsString('<h2 id="wp-aware-context-title">WordPress context</h2>', $html);
+        self::assertStringContainsString('WAE-1234567890ABCDEF', $html);
+    }
+
+    public function testPageAssetsAreBundled(): void
+    {
+        $asset = new ReflectionMethod(IgnitionPage::class, 'asset');
+
+        self::assertStringContainsString('#wp-aware-context', $asset->invoke(null, 'ignition-page.css'));
+        self::assertStringContainsString('MutationObserver', $asset->invoke(null, 'ignition-page.js'));
+        self::assertStringContainsString('document.createElement', $asset->invoke(null, 'ignition-head.js'));
+        // Both are printed inside HTML elements that they must not be able to close.
+        self::assertStringNotContainsString('</', $asset->invoke(null, 'ignition-page.css') . $asset->invoke(null, 'ignition-page.js') . $asset->invoke(null, 'ignition-head.js'));
     }
 }

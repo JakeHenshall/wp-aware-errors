@@ -10,7 +10,7 @@ final class FrameClassifier
     /** @return array<string,mixed> */
     public static function classify(string $file): array
     {
-        $normalized = self::normalize($file);
+        $normalized = self::resolve($file);
         if ($normalized === '') return ['kind' => 'runtime', 'label' => 'Runtime', 'internal' => true];
 
         // MU plugins must be checked before normal plugins because custom directory layouts can overlap.
@@ -49,11 +49,28 @@ final class FrameClassifier
 
     public static function relative(string $file): string
     {
-        $normalized = self::normalize($file);
+        $normalized = self::resolve($file);
         if (defined('ABSPATH') && self::inside($normalized, (string) ABSPATH)) {
             return ltrim(substr($normalized, strlen(self::normalize((string) ABSPATH))), '/');
         }
         return $normalized;
+    }
+
+    /**
+     * PHP reports the real path of a plugin loaded through a symlink. Map it back to
+     * the plugins directory, as plugin_basename() does.
+     */
+    public static function resolve(string $file): string
+    {
+        $file = self::normalize($file);
+        foreach ((array) ($GLOBALS['wp_plugin_paths'] ?? []) as $link => $target) {
+            $target = self::normalize((string) $target);
+            if (self::inside($file, $target)) {
+                return self::normalize((string) $link) . substr($file, strlen($target));
+            }
+        }
+
+        return $file;
     }
 
     public static function normalize(string $path): string { return str_replace('\\', '/', rtrim($path, '/\\')); }

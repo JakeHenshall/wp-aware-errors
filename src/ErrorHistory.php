@@ -13,14 +13,19 @@ final class ErrorHistory
     private const LEGACY_NOTICE_OPTION = 'wp_aware_errors_history_legacy_notice';
     private const QUARANTINE_OPTION = 'wp_aware_errors_history_quarantine';
     private const EARLY_OPTION = 'wp_aware_errors_early_fatal_references';
-    private const SCHEMA_VERSION = 2;
+    private const SCHEMA_VERSION = 3;
+
+    public static function enabled(): bool
+    {
+        return ! defined('WP_AWARE_ERRORS_HISTORY') || Gate::toBool(WP_AWARE_ERRORS_HISTORY);
+    }
 
     /** @param array<string,mixed> $context */
     public static function store(ExceptionData $error, array $context, string $reference = ''): void
     {
         $reference = ErrorReference::isValid($reference) ? $reference : ErrorReference::generate();
 
-        if (defined('WP_AWARE_ERRORS_HISTORY') && ! Gate::toBool(WP_AWARE_ERRORS_HISTORY)) {
+        if (! self::enabled()) {
             self::logReference($reference);
             return;
         }
@@ -35,13 +40,10 @@ final class ErrorHistory
             if (! is_array($history)) {
                 $history = [];
             }
-            $cleanHistory = [];
-            foreach ($history as $row) {
-                if (is_array($row)) {
-                    $cleanHistory[] = self::sanitiseRecord($row);
-                }
-            }
-            $history = $cleanHistory;
+            // Rows were sanitised when written and are sanitised again by all()
+            // before display. If the redaction rules change, bump SCHEMA_VERSION so
+            // migrateLegacy() cleans the stored rows once.
+            $history = array_values(array_filter($history, 'is_array'));
 
             $source = (array) ($context['likely_source'] ?? []);
             $request = (array) ($context['request'] ?? []);
@@ -62,7 +64,6 @@ final class ErrorHistory
 
             $limit = defined('WP_AWARE_ERRORS_HISTORY_LIMIT') ? min(1000, max(1, (int) WP_AWARE_ERRORS_HISTORY_LIMIT)) : 30;
             update_option(self::OPTION, array_slice($history, -$limit), false);
-            update_option(self::SCHEMA_OPTION, self::SCHEMA_VERSION, false);
         } catch (Throwable) {
             self::logReference($reference);
         }
@@ -280,7 +281,9 @@ final class ErrorHistory
                     'time' => gmdate('c'),
                 ], false);
             }
-            if ($raw !== [] && $raw !== false && $raw !== null && $raw !== '') {
+            // Rows from schema 2 onwards carry a reference and are fully cleaned above,
+            // so only older or unreadable data needs an administrator's attention.
+            if ($quarantined > 0 || ($schema < 2 && $clean !== [])) {
                 update_option(self::LEGACY_NOTICE_OPTION, 1, false);
             }
             update_option(self::SCHEMA_OPTION, self::SCHEMA_VERSION, false);

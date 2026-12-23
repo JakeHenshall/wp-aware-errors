@@ -44,7 +44,8 @@ final class Admin
     {
         if (function_exists('admin_url')) {
             array_unshift($links, '<a href="' . esc_url(admin_url('tools.php?page=wp-aware-errors-settings')) . '">Appearance</a>');
-            array_unshift($links, '<a href="' . esc_url(admin_url('tools.php?page=wp-aware-errors')) . '">Previews</a>');
+            array_unshift($links, '<a href="' . esc_url(admin_url('tools.php?page=wp-aware-errors&previews=1#wp-aware-previews')) . '">Previews</a>');
+            array_unshift($links, '<a href="' . esc_url(admin_url('tools.php?page=wp-aware-errors')) . '">Errors</a>');
         }
         return $links;
     }
@@ -52,7 +53,7 @@ final class Admin
     public static function clearHistory(): void
     {
         if (! self::clearHistoryData()) {
-            wp_die('Not allowed.');
+            wp_die('Not allowed.', '', ['response' => 403]);
         }
         wp_safe_redirect(admin_url('tools.php?page=wp-aware-errors&cleared=1'));
         exit;
@@ -61,7 +62,7 @@ final class Admin
     public static function clearLegacyHistory(): void
     {
         if (! self::clearLegacyHistoryData()) {
-            wp_die('Not allowed.');
+            wp_die('Not allowed.', '', ['response' => 403]);
         }
         wp_safe_redirect(admin_url('tools.php?page=wp-aware-errors&legacy_cleared=1'));
         exit;
@@ -95,11 +96,6 @@ final class Admin
             return;
         }
 
-        $url = add_query_arg([
-            'action' => 'wp_aware_errors_clear_legacy_history',
-            '_wpnonce' => wp_create_nonce('wp_aware_errors_clear_legacy_history'),
-        ], admin_url('admin-post.php'));
-
         $quarantined = ErrorHistory::quarantinedCount();
         $detail = $quarantined > 0
             ? $quarantined . ' unreadable record(s) were quarantined; their raw data was discarded for security and only non-sensitive metadata remains.'
@@ -107,7 +103,16 @@ final class Admin
 
         echo '<div class="notice notice-warning"><p><strong>WP Aware Errors:</strong> '
             . 'Existing error history was created before the latest redaction rules. ' . esc_html($detail)
-            . '</p><p><a class="button" href="' . esc_url($url) . '">Clear Legacy Error History</a></p></div>';
+            . '</p>' . self::clearForm('wp_aware_errors_clear_legacy_history', 'Clear legacy error history', 'Delete the older error records? This cannot be undone.') . '</div>';
+    }
+
+    /** A POST form, so that nothing is deleted by following, prefetching or restoring a link. */
+    private static function clearForm(string $action, string $label, string $question): string
+    {
+        return '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(this.dataset.confirm)" data-confirm="' . esc_attr($question) . '" style="margin:.75em 0">'
+            . '<input type="hidden" name="action" value="' . esc_attr($action) . '">'
+            . '<input type="hidden" name="_wpnonce" value="' . esc_attr(wp_create_nonce($action)) . '">'
+            . '<button type="submit" class="button">' . esc_html($label) . '</button></form>';
     }
 
     private static function isNoticeScreen(): bool
@@ -160,53 +165,125 @@ final class Admin
         if ($requested !== '' && ! ErrorPreview::has($requested)) {
             echo '<div class="notice notice-warning"><p>That error preview does not exist.</p></div>';
         }
-        self::previews();
-
+        echo '<style>
+.wp-aware-history{table-layout:fixed;margin:12px 0}
+.wp-aware-history th:first-child{width:40%}
+.wp-aware-history th:nth-child(2){width:17%}
+.wp-aware-history th:nth-child(4){width:20%}
+.wp-aware-history td{overflow-wrap:anywhere}
+.wp-aware-history code{padding:0;background:none;font-size:12px}
+.wp-aware-history small{display:block;margin-top:4px;color:#50575e;font-size:12px}
+@media screen and (max-width:782px){
+.wp-aware-history,.wp-aware-history tbody,.wp-aware-history tr,.wp-aware-history td{display:block;width:auto}
+.wp-aware-history thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.wp-aware-history tr{padding:8px 0;border-bottom:1px solid #c3c4c7}
+.wp-aware-history td{padding:4px 12px}
+.wp-aware-history td::before{content:attr(data-label);display:block;color:#50575e;font-size:12px}
+}
+</style>';
         $earlyReferences = ErrorHistory::earlyReferences();
-        if ($earlyReferences !== []) {
-            echo '<h2>Early fatal references</h2>';
-            echo '<p>These fatal errors happened before the full plugin could write a normal history row. Correlate them with the server error log.</p>';
-            echo '<table class="widefat striped"><caption class="screen-reader-text">Early fatal references</caption><thead><tr><th scope="col">Time</th><th scope="col">Reference</th></tr></thead><tbody>';
-            foreach ($earlyReferences as $early) {
-                echo '<tr><td>' . esc_html($early['time']) . '</td><td><code>' . esc_html($early['reference']) . '</code></td></tr>';
-            }
-            echo '</tbody></table>';
-        }
-
-        echo '<h2>Recent errors</h2>';
-        echo '<p>The history is local to this WordPress database and stores only a compact, sanitised summary of the most recent errors.</p>';
-        if ($history === []) {
-            echo '<div class="notice notice-info inline"><p>No captured detailed errors yet.</p></div>';
-        } else {
-            echo '<table class="widefat striped"><caption class="screen-reader-text">Recent errors</caption><thead><tr><th scope="col">Time</th><th scope="col">Reference</th><th scope="col">Error</th><th scope="col">Source</th><th scope="col">Location</th><th scope="col">Request</th></tr></thead><tbody>';
-            foreach ($history as $row) {
-                $message = (string) Sanitizer::value('message', (string) ($row['message'] ?? ''));
-                $uri = (string) Sanitizer::value('uri', (string) ($row['uri'] ?? ''));
-                $request = trim((string) ($row['method'] ?? '') . ' ' . $uri);
-                if (! empty($row['ajax_action'])) $request .= ' · AJAX ' . (string) Sanitizer::value('action', $row['ajax_action']);
-                if (! empty($row['rest_route'])) $request .= ' · REST ' . (string) Sanitizer::value('route', $row['rest_route']);
-                $reference = (string) ($row['reference'] ?? '');
-                echo '<tr><td>' . esc_html((string) ($row['time'] ?? '')) . '</td><td><code>' . esc_html($reference !== '' ? $reference : '—') . '</code></td><td><strong>' . esc_html((string) ($row['type'] ?? '')) . '</strong><br>' . esc_html($message) . '</td><td>' . esc_html((string) ($row['source'] ?? '')) . '</td><td><code>' . esc_html((string) ($row['file'] ?? '') . ':' . (string) ($row['line'] ?? '')) . '</code></td><td>' . esc_html($request) . '</td></tr>';
-            }
-            echo '</tbody></table>';
-        }
-
+        self::recentErrors($history);
+        self::earlyFatals($earlyReferences);
         if ($history !== [] || $earlyReferences !== []) {
-            $url = add_query_arg([
-                'action' => 'wp_aware_errors_clear_history',
-                '_wpnonce' => wp_create_nonce('wp_aware_errors_clear_history'),
-            ], admin_url('admin-post.php'));
-            echo '<p><a class="button" href="' . esc_url($url) . '">Clear history</a></p>';
+            echo self::clearForm('wp_aware_errors_clear_history', 'Clear history', 'Delete all recorded errors and references? This cannot be undone.');
         }
+        self::previews(isset($_GET['previews']));
         echo '</div>';
     }
 
-    private static function previews(): void
+    /** @param list<array<string,mixed>> $history */
+    private static function recentErrors(array $history): void
     {
-        echo '<h2>Error page previews</h2>';
-        echo '<p>Each card throws a real PHP error and renders it with <a href="https://github.com/spatie/ignition" target="_blank" rel="noopener noreferrer">Spatie Ignition</a>. The stack is from that throw; source snippets and frame arguments are intentionally disabled for safety. WordPress context is added beside it. Samples are not saved to the history below.</p>';
+        echo '<h2>Recent errors</h2>';
+        if (! ErrorHistory::enabled()) {
+            echo '<div class="notice notice-info inline"><p>History is turned off by <code>WP_AWARE_ERRORS_HISTORY</code>. New errors are only written to the server error log as references.</p></div>';
+        }
+        if ($history === []) {
+            if (ErrorHistory::enabled()) {
+                echo '<p>No errors recorded yet. When a visitor reports a <code>WAE-…</code> reference, look it up here.</p>';
+            }
+            return;
+        }
+
+        echo '<p>Newest first. Only a short, redacted summary of each error is kept, in this site\'s own database.</p>';
+        echo '<table class="widefat striped wp-aware-history" role="table"><caption class="screen-reader-text">Recent errors</caption><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Error</th><th scope="col" role="columnheader">Source</th><th scope="col" role="columnheader">Request</th><th scope="col" role="columnheader">Time and reference</th></tr></thead><tbody role="rowgroup">';
+        foreach ($history as $row) {
+            // ErrorHistory::all() has already redacted every field.
+            $request = trim((string) $row['method'] . ' ' . (string) $row['uri']);
+            $location = (string) $row['file'] . ((int) $row['line'] > 0 ? ':' . (int) $row['line'] : '');
+            echo '<tr role="row">'
+                . self::cell('Error', '<strong>' . esc_html((string) $row['type']) . '</strong><br>' . esc_html((string) $row['message']) . '<small><code>' . esc_html($location) . '</code></small>')
+                . self::cell('Source', esc_html(self::source($row)))
+                . self::cell('Request', esc_html($request !== '' ? $request : '—')
+                    . ($row['ajax_action'] !== '' ? '<small>AJAX ' . esc_html((string) $row['ajax_action']) . '</small>' : '')
+                    . ($row['rest_route'] !== '' ? '<small>REST ' . esc_html((string) $row['rest_route']) . '</small>' : ''))
+                . self::cell('Time and reference', self::time((string) $row['time']) . '<small><code>' . esc_html($row['reference'] !== '' ? (string) $row['reference'] : '—') . '</code></small>')
+                . '</tr>';
+        }
+        echo '</tbody></table>';
+    }
+
+    /** @param list<array{reference:string,time:string}> $references */
+    private static function earlyFatals(array $references): void
+    {
+        if ($references === []) {
+            return;
+        }
+
+        echo '<h2>Early fatal references</h2>';
+        echo '<p>These errors happened before the full plugin had loaded, so only a reference was kept. Search the server error log for the details.</p>';
+        echo '<table class="widefat striped wp-aware-history" role="table"><caption class="screen-reader-text">Early fatal references</caption><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Reference</th><th scope="col" role="columnheader">Time</th></tr></thead><tbody role="rowgroup">';
+        foreach ($references as $early) {
+            echo '<tr role="row">' . self::cell('Reference', '<code>' . esc_html($early['reference']) . '</code>') . self::cell('Time', self::time($early['time'])) . '</tr>';
+        }
+        echo '</tbody></table>';
+    }
+
+    /**
+     * Errors shown to visitors are stored without a source, because working it out
+     * would slow down the public error page. The file is enough to do it here.
+     *
+     * @param array<string,mixed> $row
+     */
+    private static function source(array $row): string
+    {
+        $source = (string) $row['source'];
+        $file = (string) $row['file'];
+        if ($source !== 'Unknown' || $file === '') {
+            return $source;
+        }
+        $absolute = str_starts_with($file, '/') || preg_match('#^[A-Za-z]:/#', $file) === 1;
+
+        return (string) FrameClassifier::classify($absolute ? $file : ABSPATH . $file)['label'];
+    }
+
+    private static function cell(string $label, string $html): string
+    {
+        return '<td role="cell" data-label="' . esc_attr($label) . '">' . $html . '</td>';
+    }
+
+    /** Shows a stored UTC time in the site's own time zone and format. */
+    private static function time(string $time): string
+    {
+        $timestamp = strtotime($time);
+        if ($timestamp === false) {
+            return esc_html($time !== '' ? $time : '—');
+        }
+
+        $format = get_option('date_format') . ' ' . get_option('time_format');
+        return '<time datetime="' . esc_attr(gmdate('c', $timestamp)) . '">' . esc_html((string) wp_date($format, $timestamp)) . '</time>';
+    }
+
+    /** Each thumbnail loads a full error page, so they stay closed until asked for. */
+    private static function previews(bool $open): void
+    {
+        echo '<h2 id="wp-aware-previews">Error page previews</h2>';
+        echo '<p>See what administrators see when something breaks. Each preview throws a real PHP error and shows it with <a href="https://github.com/spatie/ignition" target="_blank" rel="noopener noreferrer">Spatie Ignition<span class="screen-reader-text"> (opens in a new tab)</span></a>. Previews are not added to the history.</p>';
+        echo '<details class="wp-aware-previews-toggle"' . ($open ? ' open' : '') . '><summary>All previews</summary>';
         echo '<style>
-.wp-aware-previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin:16px 0 28px}
+.wp-aware-previews-toggle>summary{width:max-content;padding:6px 2px;color:#c2410c;font-weight:600;cursor:pointer}
+.wp-aware-previews-toggle>summary:focus-visible{outline:2px solid #c2410c;outline-offset:2px}
+.wp-aware-previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;margin:16px 0 28px}
 .wp-aware-preview{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid #c3c4c7;border-radius:8px;overflow:hidden;box-shadow:0 1px 1px rgba(0,0,0,.04)}
 .wp-aware-preview:hover,.wp-aware-preview:focus-within{border-color:#c2410c;box-shadow:0 0 0 1px #c2410c}
 .wp-aware-preview-shot{height:230px;overflow:hidden;background:#0b0d10;pointer-events:none}.wp-aware-preview-shot.is-light{background:#f6f4f1}
@@ -235,7 +312,7 @@ final class Admin
             echo '<a class="wp-aware-preview-link" target="_blank" rel="noopener noreferrer" href="' . esc_url($url) . '"><span class="screen-reader-text">Open preview: ' . esc_html($item['title']) . ' (opens in a new tab)</span></a>';
             echo '</article>';
         }
-        echo '</div>';
+        echo '</div></details>';
     }
 
     public static function settingsPage(): void
@@ -251,7 +328,7 @@ final class Admin
         if (isset($_GET['updated'])) {
             echo '<div class="notice notice-success is-dismissible"><p>Saved. Live errors and previews use this appearance.</p></div>';
         }
-        echo '<p>Dark is the default. This sets Spatie Ignition\'s theme for live errors and the previews. It does not change which errors are shown.</p>';
+        echo '<p>This applies to every error screen: the detailed page, its previews and the page visitors see. It does not change which errors are shown.</p>';
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         wp_nonce_field('wp_aware_errors_save_settings');
         echo '<input type="hidden" name="action" value="wp_aware_errors_save_settings">';
@@ -261,9 +338,9 @@ final class Admin
 .wp-aware-themes label:has(input:checked){border-color:#c2410c;box-shadow:0 0 0 1px #c2410c}
 .wp-aware-themes label:focus-within{outline:2px solid #c2410c;outline-offset:2px}
 .wp-aware-themes small{display:block;color:#50575e}
-.wp-aware-themes .swatch{width:72px;height:48px;border-radius:6px;flex:none}
-.wp-aware-themes .swatch.dark{background:#0b0d10;box-shadow:inset 0 0 0 8px #11151a, inset 0 8px 0 #ff5a36}
-.wp-aware-themes .swatch.light{background:#f6f4f1;box-shadow:inset 0 0 0 8px #fff, inset 0 8px 0 #e24a28}
+.wp-aware-themes .swatch{box-sizing:border-box;width:72px;height:48px;border:1px solid #c3c4c7;border-top:6px solid #e24a28;border-radius:6px;flex:none}
+.wp-aware-themes .swatch.dark{background:#0b0d10}
+.wp-aware-themes .swatch.light{background:#f6f4f1}
 </style>';
         echo '<fieldset class="wp-aware-themes"><legend class="screen-reader-text">Error screen theme</legend>';
         foreach (['dark' => ['Dark', 'Default'], 'light' => ['Light', 'Same layout, light background']] as $value => $label) {
@@ -281,7 +358,7 @@ final class Admin
     public static function saveSettings(): void
     {
         if (! self::persistSettings()) {
-            wp_die('Not allowed.');
+            wp_die('Not allowed.', '', ['response' => 403]);
         }
 
         wp_safe_redirect(admin_url('tools.php?page=wp-aware-errors-settings&updated=1'));

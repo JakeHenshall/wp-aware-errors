@@ -22,6 +22,28 @@ The same package can be activated as a normal plugin or required from inside a t
 
 == Changelog ==
 
+= Unreleased =
+* Security: redaction now covers tokens after "Authorization: Bearer", logins inside URLs, private keys, JWTs, common vendor token formats, password-reset keys, whole Cookie headers, WordPress's new-password fields, secrets nested in encoded URLs, long random strings with no name next to them and every value in SQL that touches a secret column. Text that cannot be redacted safely is hidden.
+* Security: arguments of hooks that carry credentials (logins, multisite sign-ups, invitations, recovery keys) are masked, and the contents of wp-config.php are never shown.
+* Security: PHP no longer prints native fatal errors to visitors outside local and development. WP-CLI output is unchanged.
+* Security: error responses send no-store, noindex and nosniff headers, and detailed pages cannot be framed by other sites.
+* Fixed WordPress not sending its recovery mode email for uncaught exceptions.
+* Fixed a blank page when PHP runs completely out of memory.
+* Fixed uncaught exceptions missing from the PHP error log, and shutdown tasks of WordPress and other plugins being skipped after a fatal error.
+* Fixed an empty message in Ignition, and history that could not be saved, when an error message contains invalid UTF-8.
+* Fixed WordPress not detecting broken code during plugin activation, file edits and automatic updates, which prevented rollback.
+* Fixed error pages being cut off, downloaded as a file or mixed with half-finished output, and a request that could hang on an output buffer that cannot be closed.
+* Fixed error text not reaching the terminal on PHP 8.2 when a script is piped in.
+* Fixed the hook list filling up with the plugin's own hooks, and wrong ownership for symlinked plugins.
+* Fixed a second error when an AJAX request sends a malformed action.
+* The early-fatal drop-in leaves AJAX, REST and XML requests to WordPress.
+* The admin page shows error history first, works on small screens, and loads previews only when opened.
+* The public error page shows the site's name and a homepage link instead of the plugin's name.
+* The Ignition page no longer offers a "Save settings" button that said "Saved!" but saved nothing.
+* Performance: recording a hook takes about half the time.
+* Accessibility: the Ignition page shows the whole error message instead of the first two lines, works with a keyboard and has one main area, controls that say what they act on, readable contrast and a proper outline. Error pages declare their real language, English.
+* Uninstalling on multisite removes the plugin's data from every site.
+
 = 0.3.4 =
 * Bundled dependencies (Spatie Ignition and the parts of Laravel, Symfony and Carbon it uses) are now scoped under the plugin's own namespace, so they cannot clash with different versions bundled by other plugins.
 * Release zips no longer contain the unscoped vendor/ directory.
