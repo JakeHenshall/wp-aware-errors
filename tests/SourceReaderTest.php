@@ -45,4 +45,19 @@ final class SourceReaderTest extends TestCase
         self::assertSame([], SourceReader::around('/does/not/exist.php', 1));
         self::assertSame([], SourceReader::around($this->file, 0));
     }
+
+    public function testNeverShowsWpConfig(): void
+    {
+        $directory = sys_get_temp_dir() . '/wae-config-' . getmypid();
+        mkdir($directory);
+        $file = $directory . '/wp-config.php';
+        file_put_contents($file, "<?php\ndefine('DB_PASSWORD', 'hunter2');\n");
+        try {
+            self::assertSame([], SourceReader::around($file, 2));
+            self::assertStringNotContainsString('hunter2', (string) (new \ReflectionMethod(DropIn::handler(), 'source'))->invoke(DropIn::handler(), $file, 2));
+        } finally {
+            unlink($file);
+            rmdir($directory);
+        }
+    }
 }

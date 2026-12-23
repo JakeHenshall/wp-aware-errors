@@ -72,4 +72,22 @@ final class SafeIgnitionReportTest extends TestCase
         self::assertStringContainsString('window.data', $html);
         self::assertStringContainsString('"code_snippet":[]', $html);
     }
+
+    public function testFramesAreShownRelativeToWordPress(): void
+    {
+        // ABSPATH ends in a slash. Ignition removes "{path}/", so it must not get two.
+        [, $report] = SafeIgnitionReport::create(new RuntimeException('boom'), null, dirname(__DIR__) . '/');
+        self::assertSame(dirname(__DIR__), $report->toArray()['application_path']);
+
+        // PHP 8.4 puts the full file path into the name of a closure.
+        $fail = static fn () => throw new RuntimeException('boom');
+        try {
+            $fail();
+        } catch (RuntimeException $error) {
+            [, $report] = SafeIgnitionReport::create($error, null, dirname(__DIR__) . '/');
+            foreach ($report->toArray()['stacktrace'] as $frame) {
+                self::assertStringNotContainsString(dirname(__DIR__), (string) $frame['method']);
+            }
+        }
+    }
 }

@@ -23,6 +23,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+wp_version() {
+    sed -n "s/^\$wp_version = '\(.*\)';/\1/p" "$WP_PATH/wp-includes/version.php"
+}
+WP_VERSION_TESTED="$(wp_version)"
+
 mkdir -p "$WP_PATH/wp-content/mu-plugins" "$WP_PATH/wp-content/plugins"
 cp "$HERE/wae-http-smoke.php" "$WP_PATH/wp-content/mu-plugins/wae-http-smoke.php"
 if [[ ! -e "$WP_PATH/wp-content/plugins/wp-aware-errors" ]]; then
@@ -33,8 +38,11 @@ start_server() {
     local env_type="$1"
     local port="$2"
     local home="http://127.0.0.1:${port}"
+    # Production must cope with a server that has display_errors on.
+    local display=0
+    [[ "$env_type" == production ]] && display=1
     WP_ENVIRONMENT_TYPE="$env_type" WP_HOME="$home" WP_SITEURL="$home" \
-        php -S "127.0.0.1:${port}" -t "$WP_PATH" >"$TMP_DIR/server-${port}.log" 2>&1 &
+        php -d "display_errors=${display}" -S "127.0.0.1:${port}" -t "$WP_PATH" >"$TMP_DIR/server-${port}.log" 2>&1 &
     PIDS+=("$!")
 }
 
@@ -55,6 +63,8 @@ assert_contains() {
     local needle="$2"
     grep -qF "$needle" "$file" || {
         echo "Expected '$needle' in $file" >&2
+        echo "Its last lines:" >&2
+        sed -e 's/<[^>]*>/ /g' "$file" | grep -v '^[[:space:]]*$' | tail -n 15 | cut -c1-300 >&2
         exit 1
     }
 }
@@ -85,6 +95,20 @@ curl -sS -o "$TMP_DIR/local-wpdie.html" -w '%{http_code}' \
     "http://127.0.0.1:${LOCAL_PORT}/?wae_http_wp_die_fatal=1&wae_http_admin=1" >"$TMP_DIR/local-wpdie.code"
 curl -sS -o "$TMP_DIR/prod-wpdie.html" -w '%{http_code}' \
     "http://127.0.0.1:${PROD_PORT}/?wae_http_wp_die_fatal=1" >"$TMP_DIR/prod-wpdie.code"
+
+curl -sS --max-time 20 -D "$TMP_DIR/partial.headers" -o "$TMP_DIR/prod-partial.html" -w '%{http_code}' \
+    "http://127.0.0.1:${PROD_PORT}/?wae_http_smoke=1&wae_http_partial=1" >"$TMP_DIR/prod-partial.code"
+curl -sS -o "$TMP_DIR/prod-native.html" -w '%{http_code}' \
+    "http://127.0.0.1:${PROD_PORT}/?wae_http_smoke=1&wae_http_native=1" >"$TMP_DIR/prod-native.code"
+for target in "local-oom:${LOCAL_PORT}:&wae_http_admin=1" "prod-oom:${PROD_PORT}:"; do
+    IFS=: read -r name port query <<<"$target"
+    curl -sS -o "$TMP_DIR/${name}.html" -w '%{http_code}' \
+        "http://127.0.0.1:${port}/?wae_http_smoke=1&wae_http_oom=1${query}" >"$TMP_DIR/${name}.code"
+done
+xmlrpc_status="$(curl -sS -X POST -o "$TMP_DIR/prod-xmlrpc.xml" -w '%{http_code}' \
+    "http://127.0.0.1:${PROD_PORT}/xmlrpc.php?wae_http_smoke=1&wae_http_native=1")"
+curl -sS -H 'Accept: application/json' -o "$TMP_DIR/prod-json.html" -w '%{http_code}' \
+    "http://127.0.0.1:${PROD_PORT}/?wae_http_smoke=1" >"$TMP_DIR/prod-json.code"
 
 for code_file in "$TMP_DIR"/*.code; do
     [[ "$(cat "$code_file")" == "500" ]] || {
@@ -125,4 +149,42 @@ assert_contains "$TMP_DIR/prod-wpdie.html" "Something went wrong"
 assert_not_contains "$TMP_DIR/prod-wpdie.html" "TEST_PASSWORD_123"
 assert_not_contains "$TMP_DIR/prod-wpdie.html" "WordPress context"
 
-echo "HTTP smoke tests passed."
+# The error page replaces a half-finished response, including its headers.
+assert_contains "$TMP_DIR/prod-partial.html" "</html>"
+assert_not_contains "$TMP_DIR/prod-partial.html" "HALF_FINISHED_PAGE"
+assert_not_contains "$TMP_DIR/partial.headers" "Content-Disposition"
+assert_not_contains "$TMP_DIR/partial.headers" "Content-Length: 5"
+assert_contains "$TMP_DIR/partial.headers" "X-Content-Type-Options: nosniff"
+
+# Native PHP fatals never reach production visitors, even with display_errors on.
+assert_contains "$TMP_DIR/prod-native.html" "Something went wrong"
+assert_not_contains "$TMP_DIR/prod-native.html" "Allowed memory size"
+assert_not_contains "$TMP_DIR/prod-native.html" "wae-http-smoke.php"
+
+# Running completely out of memory still produces a page.
+assert_contains "$TMP_DIR/local-oom.html" "WordPress context"
+assert_contains "$TMP_DIR/prod-oom.html" "Something went wrong"
+
+# XML-RPC faults are sent with HTTP 200, also after PHP has already set 500 for a native fatal.
+assert_contains "$TMP_DIR/prod-xmlrpc.xml" "<fault>"
+[[ "$xmlrpc_status" == "200" ]] || {
+    echo "Expected HTTP 200 for the XML-RPC fault: $xmlrpc_status" >&2
+    exit 1
+}
+
+# The plugin must not add PHP warnings of its own to the log.
+if grep -hE 'PHP (Warning|Notice|Deprecated)' "$TMP_DIR"/server-*.log | grep -F "wp-aware-errors"; then
+    echo "The plugin raised PHP warnings while handling an error" >&2
+    exit 1
+fi
+
+# JSON clients get JSON, without details.
+assert_contains "$TMP_DIR/prod-json.html" '"reference":"WAE-'
+assert_not_contains "$TMP_DIR/prod-json.html" "TEST_PASSWORD_123"
+
+[[ "$(wp_version)" == "$WP_VERSION_TESTED" ]] || {
+    echo "WordPress changed from $WP_VERSION_TESTED to $(wp_version) during the tests." >&2
+    exit 1
+}
+
+echo "HTTP smoke tests passed on WordPress $WP_VERSION_TESTED, PHP $(php -r 'echo PHP_VERSION;')."

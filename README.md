@@ -77,7 +77,13 @@ define('WP_AWARE_ERRORS_ALLOW_ANONYMOUS', true);
 - The capability can be changed with the `wp_aware_errors_view_capability` filter (default `manage_options`).
 - Setting `WP_AWARE_ERRORS_ENABLED` to `false` disables the plugin handler entirely and leaves WordPress's native fatal handling in control. Without that explicit opt-out, production/staging still receives the plugin's generic page and reference; expensive diagnostics are only recorded when detailed output could be authorised. Recent hooks are recorded only for requests that carry a WordPress login cookie or an authorization header, WP-CLI and XML-RPC requests, or when `WP_AWARE_ERRORS_ALLOW_ANONYMOUS` is on. Recording stops as soon as WordPress identifies a user who cannot view details, and resumes if the request later switches to one who can.
 
-When details are not permitted, the visitor receives only a clean generic page with an opaque reference such as `WAE-1A2B3C4D5E6F7A8B`. The same reference is stored with the sanitised internal history record.
+When details are not permitted, the visitor receives only a clean generic page: the site's name, a short apology, a link to the homepage and an opaque reference such as `WAE-1A2B3C4D5E6F7A8B`. The same reference is stored with the sanitised internal history record.
+
+Outside `local` and `development`, the plugin and the drop-in turn PHP's `display_errors` off for web requests, because PHP would otherwise print native fatal errors to every visitor before any handler runs. PHP still logs fatal errors itself. Uncaught exceptions, which PHP does not log once a handler catches them, are written to the PHP error log with secrets redacted and the page's reference. WP-CLI output is unchanged.
+
+### Recovery mode and update rollback
+
+Uncaught exceptions are passed on to WordPress's recovery mode, so the administrator still gets the "Your Site is Experiencing a Technical Issue" email and link. The plugin also steps aside while WordPress tests code it is about to run (plugin activation, the file editors and automatic updates), so WordPress can detect a failure and roll back. A failed activation never triggers the recovery email. After a fatal error, WordPress's remaining shutdown tasks still run.
 
 Do not expose the developer error screen to public traffic.
 
@@ -145,11 +151,11 @@ define('WP_AWARE_ERRORS_ALLOW_ANONYMOUS', true);       // local/development only
 define('WP_AWARE_ERRORS_SHOW_SOURCE', true);           // default false; source snippets in detailed HTML
 ```
 
-Request URIs, headers, hook arguments, SQL and error messages are redacted for common secret keys (`password`, `token`, `nonce`, `authorization`, API keys, cookies, etc.) before they are stored or rendered. The error screen still contains server paths and application internals, so keep it behind your development environment or login. If history is disabled, the generic page reference is written to the PHP error log instead of the history table.
+Request URIs, headers, hook arguments, SQL and error messages are redacted for common secret keys (`password`, `token`, `nonce`, `authorization`, API keys, cookies, etc.) before they are stored or rendered. So are logins inside URLs, private keys, well-known token formats (JWT, GitHub, GitLab, Slack, Stripe, AWS, Google, WooCommerce), longer `key`, `code`, `hash`, `sig` and `sid` values, and every value in an SQL query that touches a secret column. Long random strings are hidden even when nothing names them: hexadecimal from 32 characters, mixed letters and digits from 24, WordPress application passwords and password hashes. Commit hashes and other harmless hashes are therefore hidden too. Redaction works on patterns, so a short or word-like secret with no name next to it can still get through. The error screen still contains server paths and application internals, so keep it behind your development environment or login. If history is disabled, the generic page reference is written to the PHP error log instead of the history table.
 
 Hook argument snapshots are bounded by default: only the last 50 hook names are kept, payloads are summarised (type / count / keys, not deep copies), known large hooks such as `alloptions` skip arguments entirely, and recording stops if PHP memory pressure is high. Set `WP_AWARE_ERRORS_CAPTURE_HOOK_ARGUMENTS` to `false` to store hook names and timestamps only.
 
-Source snippets are disabled by default in both Ignition and the fallback renderer. Authorised administrators can opt in explicitly with `WP_AWARE_ERRORS_SHOW_SOURCE=true`. Ignition frame arguments and source snippets remain disabled regardless of this option.
+Source snippets are disabled by default. `WP_AWARE_ERRORS_SHOW_SOURCE=true` enables them for authorised administrators in the fallback renderer and the early-fatal drop-in. Ignition never shows source or frame arguments, whatever this option says; its page explains why the code pane is empty. The contents of `wp-config.php` are never shown.
 
 ### Ignition hardening
 
@@ -164,6 +170,8 @@ Ignition is given a sanitised report rather than the raw throwable: frame argume
 - JSONP is supported only with a validated WordPress callback; invalid callbacks receive plain JSON with HTTP 400. JSONP responses are always generic, even for authorised administrators, because any site can read them cross-origin.
 - WP-CLI gets a terminal-friendly message.
 - Unknown request types receive the generic HTML fallback.
+
+An error response replaces whatever the failed request had already buffered, and drops headers that described it (such as `Content-Length` and `Content-Disposition`). Every error response is sent with `no-store`, `noindex` and `nosniff`; detailed pages also refuse to be framed by other sites.
 
 ### Legacy history migration
 
@@ -219,6 +227,10 @@ Use a disposable database. The integration harness is a development-only conveni
 - Local administrators receive the detailed page with redacted secrets.
 - Production administrators receive only the generic page.
 - WordPress `wp_die()` fatal errors follow the same policy as thrown exceptions.
+- Native PHP fatal errors stay hidden from production visitors even when PHP has `display_errors` on.
+- Running completely out of memory still produces a page.
+- XML-RPC faults keep HTTP 200 after a native fatal error.
+- A half-finished response, its headers and a buffer that cannot be closed do not break the error page.
 - No synthetic credentials or exception details leak into HTML/JSON.
 
 The GitHub Actions workflow in `.github/workflows/tests.yml` runs unit tests, single-site integration tests, multisite integration tests, the HTTP smoke suite, and a build job that checks the zip ships only scoped dependencies and uploads it as an artifact.
@@ -227,4 +239,4 @@ The GitHub Actions workflow in `.github/workflows/tests.yml` runs unit tests, si
 
 WordPress supports `wp-content/fatal-error-handler.php`. The included `dropins/fatal-error-handler.php` is a minimal early renderer for failures that happen before the full package can boot.
 
-The drop-in applies the same environment/administrator policy, redacts common credentials from the fatal message, stores only opaque early-fatal references, and keeps source snippets disabled unless `WP_AWARE_ERRORS_SHOW_SOURCE=true`. Standard WordPress `wp_die()` handlers are wrapped by the main plugin; a third-party handler installed after this plugin that replaces every WordPress handler can still bypass that wrapper, so the drop-in remains the safety net for fatal errors.
+The drop-in only renders HTML pages; AJAX, REST and XML requests keep WordPress's own fatal response, without the error details WordPress may add to it. It applies the same environment/administrator policy, redacts common credentials from the fatal message, stores only opaque early-fatal references, and keeps source snippets disabled unless `WP_AWARE_ERRORS_SHOW_SOURCE=true`. Standard WordPress `wp_die()` handlers are wrapped by the main plugin; a third-party handler installed after this plugin that replaces every WordPress handler can still bypass that wrapper, so the drop-in remains the safety net for fatal errors.

@@ -16,8 +16,7 @@ final class Installation
 
     public static function detect(string $entryFile): self
     {
-        $entry = self::normalize($entryFile);
-        $root = self::normalize(dirname($entryFile));
+        $entry = FrameClassifier::resolve($entryFile);
 
         $mu = defined('WPMU_PLUGIN_DIR') ? self::normalize((string) WPMU_PLUGIN_DIR) : '';
         $plugins = defined('WP_PLUGIN_DIR') ? self::normalize((string) WP_PLUGIN_DIR) : '';

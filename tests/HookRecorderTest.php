@@ -149,6 +149,83 @@ final class HookRecorderTest extends TestCase
         self::assertTrue(self::isRecording());
     }
 
+    public function testNeverShowsArgumentsOfHooksThatCarrySecrets(): void
+    {
+        // Real WordPress hooks: the auth salts, a plaintext login password, a
+        // new password, a login cookie and a reset key are plain string arguments.
+        foreach ([
+            ['salt', 'Zx9kQ2mLr7', 'nonce'],
+            ['authenticate', null, 'ada', 'Zx9kQ2mLr7'],
+            ['wp_authenticate', 'ada', 'Zx9kQ2mLr7'],
+            ['check_password', true, 'Zx9kQ2mLr7', 'Zx9kQ2mLr7', 1],
+            ['random_password', 'Zx9kQ2mLr7', 12],
+            ['after_password_reset', new \stdClass(), 'Zx9kQ2mLr7'],
+            ['wp_set_password', 'Zx9kQ2mLr7', 1],
+            ['retrieve_password_key', 'ada', 'Zx9kQ2mLr7'],
+            ['auth_cookie', 'Zx9kQ2mLr7', 1],
+            ['set_logged_in_cookie', 'Zx9kQ2mLr7', 1],
+            ['option_mailserver_pass', 'Zx9kQ2mLr7'],
+            ['option_acme_license_key', 'Zx9kQ2mLr7'],
+            ['update_option', 'acme_api_key', 'Zx9kQ2mLr7', 'Zx9kQ2mLr7'],
+            ['updated_option', 'acme_encryption_key', '', 'Zx9kQ2mLr7'],
+            // Multisite passes a new user's password or activation key without a label.
+            ['wpmu_activate_user', 7, 'Zx9kQ2mLr7', []],
+            ['wpmu_activate_blog', 3, 7, 'Zx9kQ2mLr7', 'My site'],
+            ['wpmu_welcome_user_notification', 7, 'Zx9kQ2mLr7', []],
+            ['wpmu_signup_user_notification', 'ada', 'ada@example.test', 'Zx9kQ2mLr7'],
+            ['after_signup_user', 'ada', 'ada@example.test', 'Zx9kQ2mLr7'],
+            ['signup_user_meta', [], 'ada', 'ada@example.test', 'Zx9kQ2mLr7'],
+            ['update_welcome_user_email', 'Welcome', 7, 'Zx9kQ2mLr7', []],
+            ['invite_user', 7, [], 'Zx9kQ2mLr7'],
+            ['generate_recovery_mode_key', 'abc', 'Zx9kQ2mLr7'],
+            ['recovery_mode_begin_url', 'https://example.test/', 'abc', 'Zx9kQ2mLr7'],
+        ] as $call) {
+            State::resetHookRecorder();
+            $GLOBALS['wp_test_current_filter'] = $call[0];
+            HookRecorder::record(...$call);
+
+            $recent = HookRecorder::recentDetailed(1);
+            self::assertSame($call[0], $recent[0]['name']);
+            self::assertStringNotContainsString('Zx9kQ2mLr7', (string) json_encode($recent), $call[0]);
+        }
+    }
+
+    public function testKeepsArgumentsOfOrdinaryHooks(): void
+    {
+        foreach ([['the_author', 'Ada'], ['sanitize_key', 'my-key'], ['option_blogname', 'My site']] as $call) {
+            State::resetHookRecorder();
+            $GLOBALS['wp_test_current_filter'] = $call[0];
+            HookRecorder::record(...$call);
+
+            self::assertSame(['arg0' => $call[1]], HookRecorder::recentDetailed(1)[0]['args']);
+        }
+    }
+
+    public function testKeepsTheFirstFourArgumentsInShortForm(): void
+    {
+        $GLOBALS['wp_test_current_filter'] = 'save_post';
+        HookRecorder::record('save_post', 7, null, str_repeat('x', 5000), ['a' => 1, 'b' => 2], 'fifth');
+
+        $args = HookRecorder::recentDetailed(1)[0]['args'];
+        self::assertSame(['arg0', 'arg1', 'arg2', 'arg3', '…'], array_keys($args));
+        self::assertSame([7, null], [$args['arg0'], $args['arg1']]);
+        self::assertSame(str_repeat('x', 120) . '…', $args['arg2']);
+        self::assertSame(['__type' => 'array', 'count' => 2, 'keys' => ['a', 'b']], $args['arg3']);
+    }
+
+    public function testStopFreezesTheHistoryAtTheMomentOfTheError(): void
+    {
+        $GLOBALS['wp_test_current_filter'] = 'woocommerce_checkout';
+        HookRecorder::record('before the error');
+        HookRecorder::stop();
+
+        // Building the error page fires hooks of its own.
+        $GLOBALS['wp_test_current_filter'] = 'pre_kses';
+        HookRecorder::record('noise');
+
+        self::assertSame(['woocommerce_checkout'], HookRecorder::recentNames());
+    }
+
     private static function fire(string $hook): void
     {
         foreach ($GLOBALS['wp_test_hooks'][$hook] ?? [] as [$callback]) {

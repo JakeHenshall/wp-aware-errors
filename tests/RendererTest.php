@@ -31,7 +31,7 @@ final class RendererTest extends TestCase
             ['line' => 10, 'text' => '<img src=x onerror=alert(1)>', 'active' => true],
         ]);
 
-        self::assertStringContainsString('<html lang="en-US"', $html);
+        self::assertStringContainsString('<html lang="en"', $html);
         self::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
         self::assertStringNotContainsString('<script>alert(1)</script>', $html);
         self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
@@ -68,7 +68,7 @@ final class RendererTest extends TestCase
         $GLOBALS['wp_test_options'][Settings::OPTION] = 'light';
         $html = Renderer::document(ExceptionData::fromThrowable(new RuntimeException('boom')), $this->context(), []);
 
-        self::assertStringContainsString('<html lang="en-US" class="theme-light">', $html);
+        self::assertStringContainsString('<html lang="en" class="theme-light">', $html);
     }
 
     public function testSourceIsDisabledByDefault(): void
@@ -139,5 +139,22 @@ final class RendererTest extends TestCase
             'compatibility' => ['issues' => []],
             'likely_source' => ['label' => 'Plugin: foo', 'kind' => 'plugin'],
         ];
+    }
+
+    public function testEditorLinksOpenTheRealPath(): void
+    {
+        $error = ExceptionData::fromThrowable(new \ErrorException('boom', 0, E_ERROR, '/srv/my site/a.php', 7));
+        $html = Renderer::document($error, $this->context(), []);
+
+        self::assertStringContainsString('href="vscode://file/srv/my%20site/a.php:7"', $html);
+        self::assertStringContainsString('href="cursor://file/srv/my%20site/a.php:7"', $html);
+    }
+
+    public function testCodeCanBeScrolledWithTheKeyboardAndFramesKeepTheirContrast(): void
+    {
+        $html = Renderer::document(ExceptionData::fromThrowable(new RuntimeException('boom')), $this->context(), []);
+
+        self::assertStringContainsString('<div class="code" tabindex="0" role="region" aria-label="Source code">', $html);
+        self::assertStringNotContainsString('opacity:.7', $html);
     }
 }

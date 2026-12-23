@@ -25,6 +25,8 @@ final class SafeIgnitionReport
     public static function create(Throwable $throwable, ?array $context = null, string $applicationPath = ''): array
     {
         $message = (string) Sanitizer::value('message', $throwable->getMessage());
+        // Ignition shortens paths by removing "{path}/", so the path must not end in a slash.
+        $applicationPath = rtrim($applicationPath, '/\\');
 
         // A sanitised throwable keeps Ignition's comment/noscript/title output safe.
         // Its trace is intentionally short and argument-free; the sanitised report
@@ -43,7 +45,8 @@ final class SafeIgnitionReport
                 (string) $frame->file,
                 (int) $frame->lineNumber,
                 null,
-                $frame->method,
+                // PHP 8.4 puts the full file path into the name of a closure.
+                $applicationPath !== '' && $frame->method !== null ? str_replace($applicationPath . '/', '', $frame->method) : $frame->method,
                 $frame->class,
                 null,
                 (bool) $frame->applicationFrame

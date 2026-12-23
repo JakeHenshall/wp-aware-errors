@@ -10,7 +10,8 @@ final class SourceReader
     /** @return list<array{line:int,text:string,active:bool}> */
     public static function around(string $file, int $line, int $radius = 9): array
     {
-        if ($file === '' || ! is_readable($file) || $line < 1) {
+        // wp-config.php holds the database password and the authentication keys.
+        if ($file === '' || basename($file) === 'wp-config.php' || ! is_readable($file) || $line < 1) {
             return [];
         }
         $size = @filesize($file);

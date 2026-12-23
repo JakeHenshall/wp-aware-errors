@@ -99,7 +99,7 @@ final class ErrorHistoryTest extends TestCase
             ['reference' => 'WAE-1234567890ABCDEF', 'message' => 'new record', 'uri' => ''],
             ['message' => 'legacy record', 'uri' => 'https://example.test/?token=TEST_TOKEN_123'],
         ];
-        $GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] = 2;
+        $GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] = 3;
 
         ErrorHistory::clearLegacy();
 
@@ -131,7 +131,7 @@ final class ErrorHistoryTest extends TestCase
         self::assertTrue(ErrorHistory::hasLegacyNotice());
         self::assertTrue(ErrorHistory::hasQuarantinedRecords());
         self::assertSame(1, ErrorHistory::quarantinedCount());
-        self::assertSame(2, (int) ($GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] ?? 0));
+        self::assertSame(3, (int) ($GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] ?? 0));
         $quarantine = $GLOBALS['wp_test_options']['wp_aware_errors_history_quarantine'] ?? [];
         self::assertIsArray($quarantine);
         self::assertArrayNotHasKey(0, $quarantine);
@@ -146,9 +146,26 @@ final class ErrorHistoryTest extends TestCase
         self::assertFalse(ErrorHistory::hasQuarantinedRecords());
     }
 
-    public function testExistingRowsAreStillSanitisedOnReadAfterStoring(): void
+    public function testRowsStoredUnderTheOldRulesAreCleanedInTheDatabase(): void
     {
         $GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] = 2;
+        $GLOBALS['wp_test_options'][self::OPTION] = [
+            ['reference' => 'WAE-1234567890ABCDEF', 'message' => 'Authorization: Bearer LEAKEDTOKEN', 'uri' => '/?key=RESETKEY123'],
+        ];
+
+        ErrorHistory::migrateLegacy();
+
+        $stored = (string) json_encode($GLOBALS['wp_test_options'][self::OPTION]);
+        self::assertStringNotContainsString('LEAKEDTOKEN', $stored);
+        self::assertStringNotContainsString('RESETKEY123', $stored);
+        self::assertStringContainsString('WAE-1234567890ABCDEF', $stored);
+        // These rows are clean now, so there is nothing for an administrator to do.
+        self::assertFalse(ErrorHistory::hasLegacyNotice());
+    }
+
+    public function testExistingRowsAreStillSanitisedOnReadAfterStoring(): void
+    {
+        $GLOBALS['wp_test_options']['wp_aware_errors_history_schema'] = 3;
         $GLOBALS['wp_test_options'][self::OPTION] = [
             ['reference' => 'WAE-1234567890ABCDEF', 'message' => 'password=hunter2', 'uri' => '/?token=abc', 'extra' => 'x'],
             'not-a-record',

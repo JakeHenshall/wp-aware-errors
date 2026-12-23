@@ -1,0 +1,59 @@
+/* Added to Ignition's page by IgnitionPage. */
+#wp-aware-context {
+    margin: 0 24px 40px;
+    padding: 24px;
+    border: 1px solid rgba(127, 127, 127, .3);
+    border-radius: 8px;
+    background: #fff;
+    color: #1f2937;
+    font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+.dark #wp-aware-context { background: #1a212e; color: #e5e7eb; }
+[data-main] > #wp-aware-context { min-width: 0; margin: 0; }
+#wp-aware-context h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+#wp-aware-context dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px 24px; margin: 0; }
+#wp-aware-context dt { color: #4b5563; font-size: 12px; }
+.dark #wp-aware-context dt { color: #9ca3af; }
+#wp-aware-context dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+#wp-aware-context h3 { margin: 18px 0 4px; font-weight: 600; }
+#wp-aware-context ul { margin: 0 0 0 20px; padding: 0; list-style: disc; }
+#wp-aware-context details { margin-top: 18px; }
+#wp-aware-context summary { width: max-content; max-width: 100%; font-weight: 600; cursor: pointer; }
+#wp-aware-context pre { margin: 8px 0 0; padding: 12px; border-radius: 6px; background: rgba(127, 127, 127, .12); font: 12px/1.55 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+    #wp-aware-context dl { grid-template-columns: 1fr 1fr; }
+    #wp-aware-context dl > :nth-child(-n + 4) { grid-column: 1 / -1; }
+}
+
+#wp-aware-source-note { padding: 0 24px 24px; color: #4b5563; }
+.dark #wp-aware-source-note { color: #9ca3af; }
+
+#wp-aware-preview { position: sticky; z-index: 100; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 12px 24px; background: #1f130c; color: #ffd7cc; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+#wp-aware-preview strong, #wp-aware-preview a { color: #fff; font-weight: 700; }
+#wp-aware-preview a { text-decoration: underline; }
+
+/* Ignition's own colours below the 4.5:1 contrast minimum. */
+#frames .bg-red-500 { background-color: #dc2626; }
+#app > nav .text-red-500 { color: #b91c1c; }
+.dark #app > nav .text-red-500 { color: #f87171; }
+.dark #app > nav .flex-col :is(span, a) { color: #d1d5db; }
+html:not(.dark) #app .\~text-gray-500:not(:hover) { color: #4b5563; }
+.hljs-literal { color: #6d28d9; }
+.dark .hljs-literal { color: #a78bfa; }
+
+/* Visible keyboard focus. Ignition shows its copy buttons on hover only. */
+#app button.rounded-full:focus-visible { opacity: 1; }
+#app :is(a, button, [tabindex]):focus-visible, #wp-aware-context summary:focus-visible, #wp-aware-preview a:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
+#frames [role=button]:focus-visible { outline-color: currentColor; }
+
+/* Saving needs an address that WordPress does not have, yet Ignition reports "Saved!". */
+#app > nav .flex-col > div:has(> button.bg-red-500), #app > nav .flex-col > div:has(> button.bg-red-500) + p { display: none; }
+
+/* Source snippets are always off, so the stack trace gets their space. */
+#frames li { overflow-wrap: anywhere; }
+@container (min-width: 56rem) {
+    #stack + div > .grid { grid-template-columns: 62% 38%; grid-template-rows: 40rem; }
+}
+
+/* Ignition cuts the error message after two lines and shows the rest on mouse hover only. */
+#exception .line-clamp-2 { display: block; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: none; }

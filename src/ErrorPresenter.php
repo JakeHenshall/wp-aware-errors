@@ -13,11 +13,13 @@ use Throwable;
  */
 final class ErrorPresenter
 {
-    public static function render(Throwable $exception): void
+    /** @param bool $reportToWordPress Whether WordPress has not seen this error itself. */
+    public static function render(Throwable $exception, bool $reportToWordPress = false): void
     {
         if (! Runtime::beginHandling()) {
             return;
         }
+        HookRecorder::stop();
 
         try {
             $data = ExceptionData::fromThrowable($exception);
@@ -36,6 +38,10 @@ final class ErrorPresenter
 
             $reference = ErrorReference::generate();
             ErrorHistory::store($data, $context ?? [], $reference);
+            if ($reportToWordPress) {
+                self::log($exception, $reference);
+                RecoveryMode::report($exception);
+            }
 
             try {
                 $kind = RequestKind::detect();
@@ -78,5 +84,22 @@ final class ErrorPresenter
         } finally {
             Runtime::endHandling();
         }
+    }
+
+    /** PHP does not log exceptions that a handler catches, so write the line it would have written. */
+    private static function log(Throwable $exception, string $reference): void
+    {
+        if (! filter_var(ini_get('log_errors'), FILTER_VALIDATE_BOOL)) {
+            return;
+        }
+
+        error_log(sprintf(
+            'PHP Fatal error:  Uncaught %s: %s in %s:%d (%s)',
+            $exception::class,
+            Sanitizer::text($exception->getMessage()),
+            $exception->getFile(),
+            $exception->getLine(),
+            $reference
+        ));
     }
 }

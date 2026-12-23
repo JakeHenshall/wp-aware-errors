@@ -41,12 +41,7 @@ final class ErrorPreview
         }
 
         if (! IgnitionPage::available()) {
-            if (! headers_sent()) {
-                status_header(500);
-                header('Content-Type: text/html; charset=UTF-8');
-                header('X-Robots-Tag: noindex, nofollow', true);
-                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-            }
+            ErrorOutput::begin(500, 'text/plain; charset=UTF-8');
             echo 'Spatie Ignition is not installed. From the wp-aware-errors directory, run composer install.';
             return;
         }
@@ -66,6 +61,7 @@ final class ErrorPreview
     /** @param callable():void $throw */
     private static function capture(string $slug, callable $throw): Throwable
     {
+        HookRecorder::stop();
         try {
             $throw();
         } catch (Throwable $throwable) {

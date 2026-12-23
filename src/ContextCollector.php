@@ -86,7 +86,7 @@ final class ContextCollector
             'post' => Sanitizer::value('post', $_POST),
             'headers' => $headers,
             'ajax' => function_exists('wp_doing_ajax') ? wp_doing_ajax() : (defined('DOING_AJAX') && DOING_AJAX),
-            'ajax_action' => (defined('DOING_AJAX') && DOING_AJAX) ? Sanitizer::value('action', $_REQUEST['action'] ?? '') : '',
+            'ajax_action' => (defined('DOING_AJAX') && DOING_AJAX && is_string($_REQUEST['action'] ?? null)) ? Sanitizer::value('action', $_REQUEST['action']) : '',
             'cron' => function_exists('wp_doing_cron') ? wp_doing_cron() : (defined('DOING_CRON') && DOING_CRON),
             'rest' => defined('REST_REQUEST') && REST_REQUEST,
             'rest_route' => RequestInspector::restRoute(),

@@ -32,6 +32,12 @@ final class ErrorHandler
         self::$previousExceptionHandler = set_exception_handler([self::class, 'handleException']);
         register_shutdown_function([self::class, 'handleShutdown']);
 
+        // With display_errors on, PHP prints native fatal errors, file paths included,
+        // to every visitor before any handler runs. PHP still logs them.
+        if (PHP_SAPI !== 'cli' && ! in_array(Gate::environment(), ['local', 'development'], true)) {
+            @ini_set('display_errors', '0');
+        }
+
         // WordPress's fatal handler runs before this plugin's shutdown function.
         // Intercept its wp_die() call so the response is rendered once, not twice.
         if (function_exists('add_filter')) {
@@ -42,18 +48,45 @@ final class ErrorHandler
             // If another plugin replaces a wp_die handler later, this marker lets
             // the shutdown fallback avoid appending a second error page.
             add_filter('wp_php_error_message', [self::class, 'markWordPressFatalOutput'], PHP_INT_MIN);
+
+            // After a fatal error, WordPress still fires its shutdown hooks before
+            // this plugin's turn. They would push out the hooks that led to the error.
+            add_filter('shutdown', [self::class, 'freezeHooksAfterFatal'], PHP_INT_MIN);
         }
     }
 
     public static function handleException(Throwable $exception): void
     {
+        if (self::wordPressIsTestingCode()) {
+            // Rethrowing makes PHP record the native fatal error WordPress looks for.
+            throw $exception;
+        }
         if (Runtime::rendered() || Runtime::handling()) {
             self::delegate($exception);
             return;
         }
 
-        self::present($exception);
+        self::present($exception, true);
         exit(1);
+    }
+
+    /**
+     * WordPress test-runs code when it updates or activates a plugin and when a file
+     * is edited. It reads PHP's own fatal error to undo the change or explain what
+     * failed; an error page would hide the fault and leave broken code live.
+     */
+    private static function wordPressIsTestingCode(): bool
+    {
+        if (! defined('WP_SANDBOX_SCRAPING') || ! WP_SANDBOX_SCRAPING) {
+            return false;
+        }
+        if (isset($_REQUEST['wp_scrape_key'])) {
+            return true;
+        }
+
+        // Activating a plugin in the browser. Anyone allowed to see details still
+        // gets the full page; everyone else gets WordPress's own explanation.
+        return RequestKind::detect() === RequestKind::HTML && ! AccessPolicy::canViewDetails();
     }
 
     public static function handleShutdown(): void
@@ -76,23 +109,17 @@ final class ErrorHandler
         // full presenter or touching history again.
         if (Runtime::handling()) {
             if ($fatal) {
-                if (preg_match('/allowed memory size|memory exhausted/i', (string) ($error['message'] ?? ''))) {
-                    self::giveHeadroom();
-                }
+                self::giveHeadroom();
                 self::presentMinimal();
             }
             return;
         }
 
-        if (! $fatal) {
+        if (! $fatal || self::wordPressIsTestingCode()) {
             return;
         }
 
-        $message = (string) ($error['message'] ?? '');
-        if (preg_match('/allowed memory size|memory exhausted/i', $message)) {
-            self::giveHeadroom();
-        }
-
+        self::giveHeadroom();
         self::present(self::exceptionFromError($error));
     }
 
@@ -118,6 +145,11 @@ final class ErrorHandler
                         self::present(self::exceptionFromError($error));
                     }
 
+                    // WordPress's fatal handler asks to carry on, so that later shutdown
+                    // functions (caches, other plugins, error trackers) still run.
+                    if (is_array($args) && ($args['exit'] ?? true) === false) {
+                        return null;
+                    }
                     exit(1);
                 }
             }
@@ -133,15 +165,27 @@ final class ErrorHandler
      */
     public static function markWordPressFatalOutput(mixed $message): mixed
     {
+        // Before anything else: loading one more class could exhaust the memory again.
+        self::giveHeadroom();
         Runtime::markWordPressFatalOutput();
+        HookRecorder::stop();
 
         return $message;
     }
 
-    private static function present(Throwable $exception): void
+    public static function freezeHooksAfterFatal(mixed $value = null): mixed
+    {
+        if (self::isFatal((int) (error_get_last()['type'] ?? 0))) {
+            HookRecorder::stop();
+        }
+
+        return $value;
+    }
+
+    private static function present(Throwable $exception, bool $reportToWordPress = false): void
     {
         try {
-            ErrorPresenter::render($exception);
+            ErrorPresenter::render($exception, $reportToWordPress);
         } catch (Throwable) {
             self::presentMinimal();
         }
@@ -175,7 +219,7 @@ final class ErrorHandler
         } catch (Throwable) {
             // Plain HTML is the final fallback.
             if (! headers_sent()) {
-                http_response_code(500);
+                header('HTTP/1.1 500 Internal Server Error', true, 500);
                 header('Content-Type: text/html; charset=UTF-8');
             }
             echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Something went wrong</title></head><body><h1>Something went wrong</h1><p>Reference: <code>'
@@ -215,26 +259,16 @@ final class ErrorHandler
         );
     }
 
+    /** After running out of memory, raises the limit so that the error page can load. */
     private static function giveHeadroom(): void
     {
-        $raw = trim((string) ini_get('memory_limit'));
-        if ($raw === '' || $raw === '-1' || ! preg_match('/^(\d+(?:\.\d+)?)\s*([kmg])?/i', $raw, $matches)) {
+        if (preg_match('/allowed memory size|memory exhausted/i', (string) (error_get_last()['message'] ?? '')) !== 1) {
             return;
         }
-        $bytes = self::bytes((float) $matches[1], strtolower($matches[2] ?? ''));
-        if ($bytes > 0) {
-            @ini_set('memory_limit', (string) ($bytes + 32 * 1024 * 1024));
+        $limit = @ini_parse_quantity((string) ini_get('memory_limit'));
+        if ($limit > 0) {
+            @ini_set('memory_limit', (string) ($limit + 32 * 1024 * 1024));
         }
-    }
-
-    private static function bytes(float $value, string $unit): int
-    {
-        return (int) match ($unit) {
-            'g' => $value * 1024 * 1024 * 1024,
-            'm' => $value * 1024 * 1024,
-            'k' => $value * 1024,
-            default => $value,
-        };
     }
 
     private static function isFatal(int $type): bool
