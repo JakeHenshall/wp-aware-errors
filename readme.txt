@@ -3,7 +3,7 @@ Contributors: hensh
 Tags: debug, errors, developer, stack trace, woocommerce
 Requires at least: 6.2
 Requires PHP: 8.2
-Stable tag: 0.3.4
+Stable tag: 0.3.5
 License: GPLv2 or later
 
 WordPress-aware exception debugging with hook arguments, component ownership, dependency intelligence, WooCommerce context, REST/AJAX identification and local error history.
@@ -42,7 +42,7 @@ Privacy policy: https://freemius.com/privacy/
 
 == Changelog ==
 
-= Unreleased =
+= 0.3.5 =
 * Added optional usage tracking through Freemius. It is off unless you allow it, can be skipped, and is not needed for any feature. See "External services" for what it sends.
 * The plugin's page is now https://nought.digital/suite/wp-aware-errors.
 

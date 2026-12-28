@@ -3,7 +3,7 @@
  * Plugin Name: WP Aware Errors
  * Plugin URI:  https://nought.digital/suite/wp-aware-errors
  * Description: WordPress context on Spatie Ignition: component ownership, hooks, compatibility, WooCommerce, solutions and local error history.
- * Version:     0.3.4
+ * Version:     0.3.5
  * Requires at least: 6.2
  * Requires PHP: 8.2
  * Author:      Hensh
@@ -18,7 +18,7 @@ if (! defined('ABSPATH')) {
 }
 
 if (! defined('WP_AWARE_ERRORS_VERSION')) {
-    define('WP_AWARE_ERRORS_VERSION', '0.3.4');
+    define('WP_AWARE_ERRORS_VERSION', '0.3.5');
 }
 if (! defined('WP_AWARE_ERRORS_FILE')) {
     define('WP_AWARE_ERRORS_FILE', __FILE__);
