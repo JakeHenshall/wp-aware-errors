@@ -14,6 +14,12 @@ Upload the zip in **Plugins → Add New → Upload Plugin**, then activate it.
 
 `spatie/ignition` and its dependencies (parts of Laravel, Symfony and Carbon) ship scoped by [Strauss](https://github.com/BrianHenryIE/strauss) into `vendor-prefixed/` under the `Hensh\WpAwareErrors\Vendor\` namespace, with global helper functions prefixed `hensh_wpawareerrors_`. They cannot clash with different versions of the same libraries bundled by other plugins. The Symfony polyfills stay global by design; they only define functions PHP itself is missing.
 
+## Usage tracking
+
+The plugin is free, with no paid version, and needs no account. It includes the [Freemius](https://freemius.com/) SDK for usage tracking that is off unless an administrator allows it: **Tools → WP Aware Errors** asks once, and **Skip** declines. `readme.txt` lists what Freemius receives after opting in. Errors, stack traces and history are never sent.
+
+The SDK loads after the error handler is registered (`freemius-init.php`), in wp-admin, scheduled tasks and WP-CLI only, and never in theme, MU-plugin or standalone mode. If it is missing or fails while loading, the plugin carries on without it.
+
 ## Use as a theme drop-in
 
 Copy the whole `wp-aware-errors` directory into your theme, for example:
@@ -91,6 +97,8 @@ wp-aware-errors/
 ├── autoload.php
 ├── composer.json
 ├── wp-aware-errors.php
+├── freemius-init.php
+├── freemius/              (Freemius SDK, copied by Composer)
 ├── dropins/
 │   └── fatal-error-handler.php
 └── src/
@@ -184,7 +192,7 @@ composer install
 composer test
 ```
 
-`composer install` runs Strauss afterwards to regenerate `vendor-prefixed/` (it is git-ignored). Run `composer prefix-vendor` to regenerate it by hand. Plugin code must reference the scoped namespaces (`use Hensh\WpAwareErrors\Vendor\Spatie\…`); the unscoped `vendor/` directory is for development tools only and never ships. `ScopedDependenciesTest` fails if an unscoped reference slips in.
+`composer install` runs Strauss afterwards to regenerate `vendor-prefixed/` (it is git-ignored). Run `composer prefix-vendor` to regenerate it by hand. It also copies the Freemius SDK from `vendor/` to `freemius/` (git-ignored too), without prefixing it: copies of the SDK in different plugins agree through global names on the newest one to load. Plugin code must reference the scoped namespaces (`use Hensh\WpAwareErrors\Vendor\Spatie\…`); the unscoped `vendor/` directory is for development tools only and never ships. `ScopedDependenciesTest` fails if an unscoped reference slips in.
 
 `composer build` builds `dist/wp-aware-errors-<version>.zip` from `HEAD` (pass a ref to `bin/build-zip.sh` for another, such as a tag).
 
@@ -221,7 +229,7 @@ Use a disposable database. The integration harness is a development-only conveni
 - WordPress `wp_die()` fatal errors follow the same policy as thrown exceptions.
 - No synthetic credentials or exception details leak into HTML/JSON.
 
-The GitHub Actions workflow in `.github/workflows/tests.yml` runs unit tests, single-site integration tests, multisite integration tests, the HTTP smoke suite, and a build job that checks the zip ships only scoped dependencies and uploads it as an artifact.
+The GitHub Actions workflow in `.github/workflows/tests.yml` runs unit tests, single-site integration tests, multisite integration tests, the HTTP smoke suite, and a build job that checks the zip ships only scoped dependencies and the Freemius SDK, and uploads it as an artifact.
 
 ## Optional early fatal handler
 
