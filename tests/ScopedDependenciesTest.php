@@ -21,7 +21,7 @@ final class ScopedDependenciesTest extends TestCase
     public function testPluginCodeOnlyReferencesScopedVendorNamespaces(): void
     {
         $root = dirname(__DIR__);
-        $files = [$root . '/wp-aware-errors.php', $root . '/autoload.php', $root . '/uninstall.php'];
+        $files = [$root . '/wp-aware-errors.php', $root . '/autoload.php', $root . '/uninstall.php', $root . '/freemius-init.php'];
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/src'));
         foreach ($iterator as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {

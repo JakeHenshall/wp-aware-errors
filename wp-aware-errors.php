@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: WP Aware Errors
- * Plugin URI:  https://github.com/hensh/wp-aware-errors
+ * Plugin URI:  https://nought.digital/suite/wp-aware-errors
  * Description: WordPress context on Spatie Ignition: component ownership, hooks, compatibility, WooCommerce, solutions and local error history.
  * Version:     0.3.4
  * Requires at least: 6.2
@@ -42,3 +42,7 @@ if (! defined('WP_AWARE_ERRORS_DISABLE_COMPOSER_AUTOLOAD') && is_readable($vendo
 require_once __DIR__ . '/autoload.php';
 
 \Hensh\WpAwareErrors\Bootstrap::boot(__FILE__);
+
+// Last, so that errors are handled whatever happens in here.
+require_once __DIR__ . '/freemius-init.php';
+wp_aware_errors_fs();
