@@ -5,6 +5,7 @@
   "license": "GPL-2.0-or-later",
   "require": {
     "php": ">=8.2",
+    "freemius/wordpress-sdk": "^2.13.5",
     "spatie/ignition": "^1.16"
   },
   "require-dev": {
@@ -24,11 +25,14 @@
   },
   "scripts": {
     "prefix-vendor": "@php -d memory_limit=1G vendor/bin/strauss",
+    "copy-freemius": "[ ! -d vendor/freemius/wordpress-sdk ] || { rm -rf freemius && cp -R vendor/freemius/wordpress-sdk freemius; }",
     "post-install-cmd": [
-      "[ ! -f vendor/bin/strauss ] || \"$PHP_BINARY\" -d memory_limit=1G vendor/bin/strauss"
+      "[ ! -f vendor/bin/strauss ] || \"$PHP_BINARY\" -d memory_limit=1G vendor/bin/strauss",
+      "@copy-freemius"
     ],
     "post-update-cmd": [
-      "[ ! -f vendor/bin/strauss ] || \"$PHP_BINARY\" -d memory_limit=1G vendor/bin/strauss"
+      "[ ! -f vendor/bin/strauss ] || \"$PHP_BINARY\" -d memory_limit=1G vendor/bin/strauss",
+      "@copy-freemius"
     ],
     "test": "phpunit",
     "test:integration": "bash tests/integration/run.sh",
@@ -45,11 +49,22 @@
       "target_directory": "vendor-prefixed",
       "namespace_prefix": "Hensh\\WpAwareErrors\\Vendor\\",
       "classmap_prefix": "Hensh_WpAwareErrors_",
-      "delete_vendor_packages": false
+      "delete_vendor_packages": false,
+      "exclude_from_copy": {
+        "packages": [
+          "freemius/wordpress-sdk"
+        ]
+      },
+      "exclude_from_prefix": {
+        "packages": [
+          "freemius/wordpress-sdk"
+        ]
+      }
     }
   },
   "scripts-descriptions": {
     "prefix-vendor": "Scope runtime dependencies into vendor-prefixed/ with Strauss.",
+    "copy-freemius": "Copy the Freemius SDK, unprefixed, into freemius/.",
     "build": "Build the installable plugin zip into dist/."
   }
 }

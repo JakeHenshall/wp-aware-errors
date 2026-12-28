@@ -4,3 +4,4 @@
 vendor/
 vendor-prefixed/
 dist/
+/freemius/
