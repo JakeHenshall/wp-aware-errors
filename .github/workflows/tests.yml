@@ -126,6 +126,7 @@ jobs:
           zip_path="$(ls dist/wp-aware-errors-*.zip)"
           listing="$(unzip -l "$zip_path")"
           echo "$listing" | grep -q 'wp-aware-errors/vendor-prefixed/autoload.php'
+          echo "$listing" | grep -q 'wp-aware-errors/freemius/start.php'
           if echo "$listing" | grep -qE 'wp-aware-errors/(vendor|tests|bin)/'; then
             echo "Zip contains development-only directories." >&2
             exit 1

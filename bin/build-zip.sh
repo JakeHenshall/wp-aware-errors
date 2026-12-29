@@ -3,7 +3,9 @@
 #
 # Runtime dependencies ship only as the Strauss-scoped vendor-prefixed/
 # directory. The unscoped vendor/ directory never goes into the zip, so the
-# bundled libraries cannot clash with copies loaded by other plugins.
+# bundled libraries cannot clash with copies loaded by other plugins. The one
+# exception is the Freemius SDK, which ships unprefixed in freemius/: its copies
+# in different plugins coordinate through global names.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +23,11 @@ mkdir -p "$work/src-tree"
 
 if ! grep -q 'Hensh\\WpAwareErrors\\Vendor\\Spatie\\Ignition' "$work/src-tree/vendor-prefixed/spatie/ignition/src/Ignition.php"; then
     echo "vendor-prefixed/ was not scoped correctly; aborting." >&2
+    exit 1
+fi
+
+if ! grep -q "function fs_dynamic_init" "$work/src-tree/freemius/start.php"; then
+    echo "freemius/ is missing or was prefixed; aborting." >&2
     exit 1
 fi
 
