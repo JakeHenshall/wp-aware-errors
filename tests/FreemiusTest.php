@@ -108,6 +108,27 @@ final class FreemiusTest extends TestCase
         self::assertStringNotContainsString('sdk loaded', $this->runPlugin($sdk, 'themes/mine', true, ''), 'In a theme.');
     }
 
+    public function testDeletingThePluginOnlyClearsUp(): void
+    {
+        self::assertFileDoesNotExist(dirname(__DIR__) . '/uninstall.php', 'Freemius refuses a plugin that has one.');
+
+        $delete = static fn (string $copy): string => '
+            function current_filter() { return "uninstall_' . $copy . '/wp-aware-errors.php"; }
+            function remove_all_actions($hook) { echo "alone\\n"; }
+            function delete_option($name) { echo "deleted $name\\n"; }
+            wp_aware_errors_uninstall();
+            echo class_exists("Hensh\\\\WpAwareErrors\\\\Bootstrap", false) ? "started" : "not started";';
+
+        $own = $this->runPlugin(null, 'plugins', true, $delete('wp-aware-errors'), true);
+        self::assertStringContainsString("alone\n", $own);
+        self::assertSame(6, substr_count($own, 'deleted wp_aware_errors_'));
+        self::assertStringEndsWith('not started', $own);
+
+        $spare = $this->runPlugin(null, 'plugins', true, $delete('old-copy'), true);
+        self::assertStringContainsString("alone\n", $spare);
+        self::assertStringNotContainsString('deleted', $spare);
+    }
+
     public function testNoRemindersOrOffers(): void
     {
         require_once dirname(__DIR__) . '/freemius-init.php';
@@ -125,7 +146,7 @@ final class FreemiusTest extends TestCase
     }
 
     /** Runs the plugin's real files, with this SDK, in a process of its own. */
-    private function runPlugin(?string $start, string $place, bool $admin, string $then): string
+    private function runPlugin(?string $start, string $place, bool $admin, string $then, bool $deleting = false): string
     {
         $root = dirname(__DIR__);
         $content = sys_get_temp_dir() . '/wae-fs-' . bin2hex(random_bytes(6));
@@ -150,6 +171,8 @@ final class FreemiusTest extends TestCase
             function wp_doing_cron() { return false; }
             function do_action() {}
             function add_action() { return true; }
+            function plugin_basename($file) { return basename(dirname($file)) . "/" . basename($file); }
+            function did_action() { return ' . (int) $deleting . '; }
             function add_filter() { return true; }
             function apply_filters($hook, $value) { return $value; }
             function get_theme_root() { return __DIR__ . "/themes"; }
@@ -157,12 +180,12 @@ final class FreemiusTest extends TestCase
             function get_option($name, $default = false) { return $default; }
             function update_option() { return true; }
             require ' . var_export($dir . '/wp-aware-errors.php', true) . ';
-            echo "fs: ", is_object(wp_aware_errors_fs()) ? "object" : "false", "\n";
+            ' . ($deleting ? $then : 'echo "fs: ", is_object(wp_aware_errors_fs()) ? "object" : "false", "\n";
             $handler = set_exception_handler(null);
             set_exception_handler($handler);
             $owner = is_array($handler) ? $handler[0] : $handler;
             echo "handler: ", is_object($owner) ? ($owner instanceof Closure ? (new ReflectionFunction($owner))->getClosureScopeClass()?->getName() : $owner::class) : (is_string($owner) ? $owner : "none"), "\n";
-            ' . $then);
+            ' . $then));
 
         return (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($content . '/run.php') . ' 2>&1');
     }

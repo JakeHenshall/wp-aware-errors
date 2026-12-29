@@ -44,6 +44,7 @@ Privacy policy: https://freemius.com/privacy/
 
 = 0.3.5 =
 * Added optional usage tracking through Freemius. It is off unless you allow it, can be skipped, and is not needed for any feature. See "External services" for what it sends.
+* Deleting a second copy of the plugin no longer removes the settings and error history of the copy in use.
 * The plugin's page is now https://nought.digital/suite/wp-aware-errors.
 
 = 0.3.4 =
